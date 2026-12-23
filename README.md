@@ -63,6 +63,7 @@ Add your API key to Vercel (or create a `.env.local`):
 ```bash
 # .env.local
 ANTHROPIC_API_KEY=sk-ant-...
+APP_PASSWORD=...   # generate one with: openssl rand -base64 24
 ```
 
 Run with Vercel dev (needed for the serverless API routes):
@@ -79,7 +80,14 @@ The app opens at `http://localhost:3000` (or whichever port Vercel assigns).
 vercel --prod
 ```
 
-Set `ANTHROPIC_API_KEY` in your Vercel project's environment variables before deploying.
+Set these in your Vercel project's environment variables before deploying:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | yes | Summaries and digest |
+| `APP_PASSWORD` | yes | Password for the app and its API. Without it every API route returns 503. There is no rate limit on sign-in, so use a long random value. Changing it signs out every device. |
+| `DIGEST_PROFILE` | no | Describes the reader the digest is curated for |
+| `BLOB_READ_WRITE_TOKEN` | no | Syncs sources across devices |
 
 ## Project structure
 
@@ -88,10 +96,17 @@ newsdesk/
 ├── api/
 │   ├── feed.js        # RSS proxy (fetches & parses feeds server-side)
 │   ├── summarize.js   # Single-article AI summary
-│   └── digest.js      # Top-5 AI digest picker
+│   ├── digest.js      # Top-5 AI digest picker
+│   ├── prefs.js       # Cross-device source sync (Vercel Blob)
+│   └── login.js       # Password sign-in and session check
+├── server/
+│   ├── auth.js        # Session cookie and the guard on every API route
+│   └── safeFetch.js   # fetch() limited to public addresses
 ├── src/
 │   ├── main.jsx       # React entry point
-│   ├── NewsDesk.jsx   # Single-file app component
+│   ├── AuthGate.jsx   # Sign-in screen
+│   ├── NewsDesk.jsx   # State and desktop layout
+│   ├── MobileNewsDesk.jsx  # Mobile layout
 │   └── utils.js       # strip() and ago() helpers
 ├── public/
 │   └── favicon.svg

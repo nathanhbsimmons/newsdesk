@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import handler, { parseItems } from "../../api/feed.js";
+vi.mock("node:dns/promises", () => {
+  const lookup = async () => [{ address: "93.184.215.14", family: 4 }];
+  return { lookup, default: { lookup } };
+});
+
+import { handler, parseItems } from "../../api/feed.js";
 
 function makeRes() {
   const res = {};
@@ -421,6 +426,17 @@ describe("parseItems()", () => {
     };
     const items = parseItems(parsed);
     expect(items[0].guid).toBe("");
+  });
+});
+
+describe("GET /api/feed — URL restrictions", () => {
+  it("does not fetch private addresses", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    const res = makeRes();
+    await handler(makeReq({ url: "http://169.254.169.254/latest/" }), res);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0]).toMatchObject({ status: "error" });
+    vi.unstubAllGlobals();
   });
 });
 

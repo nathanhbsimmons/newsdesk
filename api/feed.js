@@ -1,4 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
+import { withAuth } from "../server/auth.js";
+import { safeFetch } from "../server/safeFetch.js";
 
 const PARSER_OPTIONS = {
   ignoreAttributes: false,
@@ -55,14 +57,14 @@ export function parseItems(parsed) {
   return [];
 }
 
-export default async function handler(req, res) {
+export async function handler(req, res) {
   const { url } = req.query ?? {};
   if (!url) {
     return res.status(400).json({ status: "error", message: "Missing url parameter" });
   }
 
   try {
-    const upstream = await fetch(url, {
+    const upstream = await safeFetch(url, {
       headers: { "User-Agent": "NewsDesk/1.0 RSS Reader" },
       signal: AbortSignal.timeout(8000),
     });
@@ -81,3 +83,5 @@ export default async function handler(req, res) {
     return res.json({ status: "error", message: err.message ?? "Unknown error" });
   }
 }
+
+export default withAuth(handler);

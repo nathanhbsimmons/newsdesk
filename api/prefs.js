@@ -1,8 +1,9 @@
 import { put, get } from "@vercel/blob";
+import { withAuth } from "../server/auth.js";
 
 const PREFS_PATH = "newsdesk-prefs.json";
 
-export default async function handler(req, res) {
+export async function handler(req, res) {
   if (!process.env.BLOB_READ_WRITE_TOKEN) {
     return res.json({ status: "ok", data: null });
   }
@@ -13,8 +14,10 @@ export default async function handler(req, res) {
       if (!result) return res.json({ status: "ok", data: null });
       const data = await new Response(result.stream).json();
       return res.json({ status: "ok", data });
-    } catch {
-      return res.json({ status: "ok", data: null });
+    } catch (err) {
+      // Must not look like "nothing saved yet": clients respond to that by
+      // uploading their own list over the stored one.
+      return res.status(500).json({ status: "error", message: err.message });
     }
   }
 
@@ -35,3 +38,5 @@ export default async function handler(req, res) {
 
   res.status(405).end();
 }
+
+export default withAuth(handler);
