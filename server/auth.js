@@ -26,10 +26,14 @@ function hasSession(req) {
   return safeEqual(signature, sign(expires)) && Number(expires) > Date.now();
 }
 
-// Fails closed: a deployment without APP_PASSWORD serves nothing.
+// Sign-in attempts are not rate limited, so the password itself has to be
+// impractical to guess.
+const MIN_PASSWORD_LENGTH = 16;
+
+// Fails closed: a deployment without a usable APP_PASSWORD serves nothing.
 export const withPassword = (handler) => (req, res) => {
-  if (!process.env.APP_PASSWORD) {
-    return res.status(503).json({ status: "error", error: "APP_PASSWORD not configured" });
+  if ((process.env.APP_PASSWORD ?? "").length < MIN_PASSWORD_LENGTH) {
+    return res.status(503).json({ status: "error", error: `APP_PASSWORD must be set, with at least ${MIN_PASSWORD_LENGTH} characters` });
   }
   return handler(req, res);
 };

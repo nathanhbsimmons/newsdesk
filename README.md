@@ -85,7 +85,7 @@ Set these in your Vercel project's environment variables before deploying:
 | Variable | Required | Purpose |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | yes | Summaries and digest |
-| `APP_PASSWORD` | yes | Password for the app and its API. Without it every API route returns 503. There is no rate limit on sign-in, so use a long random value. Changing it signs out every device. |
+| `APP_PASSWORD` | yes | Password for the app and its API. At least 16 characters; without it every API route returns 503. There is no rate limit on sign-in, so use a long random value. Changing it signs out every device. |
 | `DIGEST_PROFILE` | no | Describes the reader the digest is curated for |
 | `BLOB_READ_WRITE_TOKEN` | no | Syncs sources across devices |
 
@@ -105,8 +105,9 @@ newsdesk/
 ├── src/
 │   ├── main.jsx       # React entry point
 │   ├── AuthGate.jsx   # Sign-in screen
-│   ├── NewsDesk.jsx   # State and desktop layout
+│   ├── NewsDesk.jsx   # Desktop layout; connects the hooks to both layouts
 │   ├── MobileNewsDesk.jsx  # Mobile layout
+│   ├── hooks/         # Sources and sync, articles, preferences, AI calls, localStorage
 │   ├── useVisibleArticles.js  # Which articles are shown, counted and sent to the digest
 │   └── utils.js       # strip() and ago() helpers
 ├── public/

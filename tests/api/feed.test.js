@@ -10,6 +10,7 @@ function makeRes() {
   const res = {};
   res.status = vi.fn(() => res);
   res.json   = vi.fn(() => res);
+  res.setHeader = vi.fn(() => res);
   return res;
 }
 
@@ -455,5 +456,36 @@ describe("GET /api/feed — edge cases", () => {
     const res = makeRes();
     await handler(makeReq({ url: "https://example.com/rss" }), res);
     expect(res.json.mock.calls[0][0]).toMatchObject({ status: "error", message: "Unknown error" });
+  });
+});
+
+describe("GET /api/feed — response size and caching", () => {
+  const rss = (description) => `<?xml version="1.0"?><rss><channel><item>
+    <title>AT&amp;amp;T &lt;b&gt;news&lt;/b&gt;</title><link>https://example.com/1</link>
+    <description><![CDATA[${description}]]></description></item></channel></rss>`;
+  const get = async (xml, ok = true) => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok, status: ok ? 200 : 500, headers: new Headers(), text: () => Promise.resolve(xml) })));
+    const res = makeRes();
+    await handler(makeReq({ url: "https://feeds.example.com/rss" }), res);
+    return res;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends plain text, cut to the length the app keeps", async () => {
+    const res = await get(rss(`<p>Hello</p>${"<i>word</i> ".repeat(2000)}`));
+    const [item] = res.json.mock.calls[0][0].items;
+    expect(item.title).toBe("AT&T news");
+    expect(item.description).toMatch(/^Hello word word/);
+    expect(item.description.length).toBe(2500);
+  });
+
+  it("lets only the signed-in browser cache a successful response", async () => {
+    const res = await get(rss("x"));
+    expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "private, max-age=300");
+  });
+
+  it("does not cache a failed feed", async () => {
+    const res = await get("", false);
+    expect(res.setHeader).not.toHaveBeenCalledWith("Cache-Control", expect.stringContaining("max-age"));
   });
 });
