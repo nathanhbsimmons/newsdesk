@@ -277,11 +277,8 @@ describe("MobileApp — feed tab (default)", () => {
   it("calls onLike when like button is clicked", () => {
     const onLike = vi.fn();
     render(<MobileApp {...makeProps({ onLike })} />);
-    const likeBtn = document.querySelector("[title='Like']");
-    if (likeBtn) {
-      fireEvent.click(likeBtn);
-      expect(onLike).toHaveBeenCalled();
-    }
+    fireEvent.click(screen.getAllByLabelText("Like")[0]);
+    expect(onLike).toHaveBeenCalledWith(ARTICLES[0]);
   });
 
   it("shows liked state on liked articles", () => {
@@ -527,16 +524,10 @@ describe("MobileApp — digest tab", () => {
 
   it("clicking like in digest card calls onLike", () => {
     const onLike = vi.fn();
-    const digest = [{ index: 1, reason: "Great", article: ARTICLES[0] }];
-    render(<MobileApp {...makeProps({ digest, digestLoading: false, onLike })} />);
+    render(<MobileApp {...makeProps({ digest: [{ index: 1, reason: "Great", article: ARTICLES[0] }], onLike })} />);
     fireEvent.click(screen.getByText("Digest"));
-    screen.getByText("Great");
-    // First signal button (like) contains SignalFull SVG (4 <rect>s)
-    const signalBtns = document.querySelectorAll("button svg rect[x='0']");
-    if (signalBtns.length > 0) {
-      fireEvent.click(signalBtns[0].closest("button"));
-      expect(onLike).toHaveBeenCalled();
-    }
+    fireEvent.click(screen.getAllByLabelText("Like")[0]);
+    expect(onLike).toHaveBeenCalledWith(ARTICLES[0]);
   });
 });
 
@@ -553,27 +544,18 @@ describe("MobileApp — dismissed article callbacks", () => {
     expect(onUndismiss).toHaveBeenCalledWith("tldr::a1");
   });
 
-  it("calls onLike when signal-full button is clicked on a dismissed article", () => {
+  it("calls onLike when the like button is clicked on a dismissed article", () => {
     const onLike = vi.fn();
     render(<MobileApp {...makeProps({ showDismissed: true, dismissed: dismissedSet, onLike })} />);
-    // All signal buttons: first rect has x='0'
-    const signalRects = document.querySelectorAll("button svg rect[x='0']");
-    if (signalRects.length > 0) {
-      fireEvent.click(signalRects[0].closest("button"));
-    }
-    // onLike may or may not be called depending on button order — just verify no throws
-    expect(screen.getByText("Mobile Article One")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByLabelText("Like")[0]);
+    expect(onLike).toHaveBeenCalledWith(ARTICLES[0]);
   });
 
-  it("calls onDislike when signal-low button is clicked on a dismissed article", () => {
+  it("calls onDislike when the dislike button is clicked on a dismissed article", () => {
     const onDislike = vi.fn();
     render(<MobileApp {...makeProps({ showDismissed: true, dismissed: dismissedSet, onDislike })} />);
-    // Signal-low buttons contain SVG with opacity attribute
-    const opacityRects = document.querySelectorAll("button svg rect[opacity]");
-    if (opacityRects.length > 0) {
-      fireEvent.click(opacityRects[0].closest("button"));
-    }
-    expect(screen.getByText("Mobile Article One")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByLabelText("Dislike")[0]);
+    expect(onDislike).toHaveBeenCalledWith(ARTICLES[0]);
   });
 
 });
@@ -618,34 +600,16 @@ describe("LoadingDots", () => {
 describe("MobileApp — unlike and undislike in feed", () => {
   it("calls onUnlike when article is already liked and like button is clicked again", () => {
     const onUnlike = vi.fn();
-    const prefs = { liked: [{ id: "tldr::a1" }], disliked: [] };
-    render(<MobileApp {...makeProps({ prefs, onUnlike })} />);
-    // The AI summarize button is before the MobileSignal div in CardActions
-    const aiBtn = screen.getAllByText("✦ AI")[0];
-    const signalDiv = aiBtn.parentElement.lastElementChild;
-    const likeBtn = signalDiv?.querySelector("button");
-    if (likeBtn) {
-      fireEvent.click(likeBtn);
-      expect(onUnlike).toHaveBeenCalled();
-    } else {
-      expect(true).toBe(true);
-    }
+    render(<MobileApp {...makeProps({ prefs: { liked: [{ id: "tldr::a1" }], disliked: [] }, onUnlike })} />);
+    fireEvent.click(screen.getAllByLabelText("Remove like")[0]);
+    expect(onUnlike).toHaveBeenCalledWith("tldr::a1");
   });
 
   it("calls onUndislike when article is already disliked and dislike button is clicked again", () => {
     const onUndislike = vi.fn();
-    const prefs = { liked: [], disliked: [{ id: "tldr::a1" }] };
-    render(<MobileApp {...makeProps({ prefs, onUndislike })} />);
-    // The second button inside the MobileSignal div is the SignalLow (dislike/undislike) button
-    const aiBtn = screen.getAllByText("✦ AI")[0];
-    const signalDiv = aiBtn.parentElement.lastElementChild;
-    const buttons = signalDiv?.querySelectorAll("button");
-    if (buttons?.length >= 2) {
-      fireEvent.click(buttons[1]);
-      expect(onUndislike).toHaveBeenCalled();
-    } else {
-      expect(true).toBe(true);
-    }
+    render(<MobileApp {...makeProps({ prefs: { liked: [], disliked: [{ id: "tldr::a1" }] }, onUndislike })} />);
+    fireEvent.click(screen.getAllByLabelText("Remove dislike")[0]);
+    expect(onUndislike).toHaveBeenCalledWith("tldr::a1");
   });
 });
 
@@ -772,43 +736,22 @@ describe("MobileApp — digest card arrow function callbacks", () => {
   it("calls onDislike via arrow function in digest card", () => {
     const onDislike = vi.fn();
     renderDigest({ onDislike });
-    const dislikeRects = document.querySelectorAll("button svg rect[opacity]");
-    if (dislikeRects.length > 0) {
-      fireEvent.click(dislikeRects[0].closest("button"));
-    }
-    expect(screen.getByText("Callback test")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByLabelText("Dislike")[0]);
+    expect(onDislike).toHaveBeenCalledWith(ARTICLES[0]);
   });
 
   it("calls onUnlike via arrow function in digest card when article is liked", () => {
     const onUnlike = vi.fn();
-    const prefs = { liked: [{ id: ARTICLES[0].id }], disliked: [] };
-    renderDigest({ onUnlike, prefs });
-    // Navigate from the AI button to the MobileSignal div, then get the first (like) button
-    const aiBtn = screen.getAllByText("✦ AI")[0];
-    const signalDiv = aiBtn.parentElement.lastElementChild;
-    const likeBtn = signalDiv?.querySelector("button");
-    if (likeBtn) {
-      fireEvent.click(likeBtn);
-      expect(onUnlike).toHaveBeenCalled();
-    } else {
-      expect(true).toBe(true);
-    }
+    renderDigest({ onUnlike, prefs: { liked: [{ id: ARTICLES[0].id }], disliked: [] } });
+    fireEvent.click(screen.getAllByLabelText("Remove like")[0]);
+    expect(onUnlike).toHaveBeenCalledWith(ARTICLES[0].id);
   });
 
   it("calls onUndislike via arrow function in digest card when article is disliked", () => {
     const onUndislike = vi.fn();
-    const prefs = { liked: [], disliked: [{ id: ARTICLES[0].id }] };
-    renderDigest({ onUndislike, prefs });
-    // Second button inside MobileSignal div is the SignalLow (dislike/undislike) button
-    const aiBtn = screen.getAllByText("✦ AI")[0];
-    const signalDiv = aiBtn.parentElement.lastElementChild;
-    const buttons = signalDiv?.querySelectorAll("button");
-    if (buttons?.length >= 2) {
-      fireEvent.click(buttons[1]);
-      expect(onUndislike).toHaveBeenCalled();
-    } else {
-      expect(true).toBe(true);
-    }
+    renderDigest({ onUndislike, prefs: { liked: [], disliked: [{ id: ARTICLES[0].id }] } });
+    fireEvent.click(screen.getAllByLabelText("Remove dislike")[0]);
+    expect(onUndislike).toHaveBeenCalledWith(ARTICLES[0].id);
   });
 });
 
@@ -894,5 +837,34 @@ describe("MobileApp — readability and tap targets", () => {
       expect(heightOf(el)).toBeGreaterThanOrEqual(44);
       expect(parseInt(el.style.width, 10)).toBeGreaterThanOrEqual(44);
     }
+  });
+});
+
+// ── Icons and colour roles ────────────────────────────────────────────────────
+
+describe("MobileApp — icons and colour roles", () => {
+  const PURPLE = "rgb(167, 139, 250)";
+
+  it("uses purple for AI actions and summaries", () => {
+    render(<MobileApp {...makeProps({ summaries: { "tldr::a1": "Done." } })} />);
+    expect(screen.getByText("✦ AI").style.color).toBe(PURPLE);
+    expect(screen.getByText("▸ AI Summary").style.color).toBe(PURPLE);
+  });
+
+  it("shows thumbs that expose their pressed state", () => {
+    const prefs = { liked: [{ id: "tldr::a1" }], disliked: [{ id: "hn::a2" }] };
+    render(<MobileApp {...makeProps({ prefs })} />);
+    const liked = screen.getByLabelText("Remove like");
+    expect(liked).toHaveAttribute("aria-pressed", "true");
+    expect(liked.querySelector("[data-icon='thumb-up']")).toBeInTheDocument();
+    const notDisliked = screen.getByLabelText("Dislike");
+    expect(notDisliked).toHaveAttribute("aria-pressed", "false");
+    expect(notDisliked.querySelector("[data-icon='thumb-down']")).toBeInTheDocument();
+  });
+
+  it("marks the active tab", () => {
+    render(<MobileApp {...makeProps()} />);
+    expect(screen.getByText("Feed").closest("button")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Digest").closest("button")).not.toHaveAttribute("aria-current");
   });
 });

@@ -48,29 +48,19 @@ const rowBtn = {
   gap: 4, whiteSpace: "nowrap", flexShrink: 0,
 };
 
-// ── Signal bar SVG icons ────────────────────────────────────────────────────
-function SignalFull({ color }) {
+// ── Thumb icons (outline, filled when active) ───────────────────────────────
+function ThumbIcon({ down = false, color, filled }) {
   return (
-    <svg width="16" height="13" viewBox="0 0 16 13" fill={color} style={{ display: "block" }}>
-      <rect x="0"    y="9" width="3"   height="4"  rx="0.5" />
-      <rect x="4.5"  y="6" width="3"   height="7"  rx="0.5" />
-      <rect x="9"    y="3" width="3"   height="10" rx="0.5" />
-      <rect x="13.5" y="0" width="2.5" height="13" rx="0.5" />
-    </svg>
-  );
-}
-function SignalLow({ color }) {
-  return (
-    <svg width="16" height="13" viewBox="0 0 16 13" style={{ display: "block" }}>
-      <rect x="0"    y="9" width="3"   height="4"  rx="0.5" fill={color} />
-      <rect x="4.5"  y="6" width="3"   height="7"  rx="0.5" fill={color} opacity="0.2" />
-      <rect x="9"    y="3" width="3"   height="10" rx="0.5" fill={color} opacity="0.2" />
-      <rect x="13.5" y="0" width="2.5" height="13" rx="0.5" fill={color} opacity="0.2" />
+    <svg data-icon={down ? "thumb-down" : "thumb-up"} width="18" height="18" viewBox="0 0 24 24"
+      fill={filled ? color : "none"} fillOpacity={0.25} stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+      style={{ display: "block", transform: down ? "rotate(180deg)" : "none" }}>
+      <path d="M7 10v12" />
+      <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
     </svg>
   );
 }
 
-// ── Like / dislike signal buttons ───────────────────────────────────────────
+// ── Like / dislike buttons ──────────────────────────────────────────────────
 function MobileSignal({ isLiked, isDisliked, onLike, onDislike, onUnlike, onUndislike }) {
   const likeCol    = isLiked    ? MC.green : MC.muted;
   const dislikeCol = isDisliked ? MC.red   : MC.muted;
@@ -79,22 +69,24 @@ function MobileSignal({ isLiked, isDisliked, onLike, onDislike, onUnlike, onUndi
       <button
         onClick={isLiked ? onUnlike : onLike}
         aria-label={isLiked ? "Remove like" : "Like"}
+        aria-pressed={!!isLiked}
         style={{
           ...iconBtn, width: 44, height: 44,
           borderColor: isLiked ? "rgba(74,222,128,0.3)"  : "transparent",
           background:  isLiked ? "rgba(74,222,128,0.08)" : "transparent",
         }}>
-        <SignalFull color={likeCol} />
+        <ThumbIcon color={likeCol} filled={isLiked} />
       </button>
       <button
         onClick={isDisliked ? onUndislike : onDislike}
         aria-label={isDisliked ? "Remove dislike" : "Dislike"}
+        aria-pressed={!!isDisliked}
         style={{
           ...iconBtn, width: 44, height: 44,
           borderColor: isDisliked ? "rgba(240,106,106,0.3)"  : "transparent",
           background:  isDisliked ? "rgba(240,106,106,0.08)" : "transparent",
         }}>
-        <SignalLow color={dislikeCol} />
+        <ThumbIcon down color={dislikeCol} filled={isDisliked} />
       </button>
     </div>
   );
@@ -235,8 +227,8 @@ function CardActions({ article, isDismissed, summary, isSummarizing, summaryErro
           onClick={onSummarize}
           disabled={isSummarizing}
           style={{
-            ...rowBtn, color: MC.accent,
-            borderColor: "rgba(232,135,75,0.3)",
+            ...rowBtn, color: MC.purple,
+            borderColor: "rgba(167,139,250,0.3)",
             background: "transparent",
             opacity: isSummarizing ? 0.65 : 1,
             cursor: isSummarizing ? "default" : "pointer",
@@ -256,6 +248,29 @@ function CardActions({ article, isDismissed, summary, isSummarizing, summaryErro
         onLike={onLike} onDislike={onDislike}
         onUnlike={onUnlike} onUndislike={onUndislike}
       />
+    </div>
+  );
+}
+
+// ── AI summary panel (collapsible) ──────────────────────────────────────────
+function AiSummary({ text }) {
+  const [open, setOpen] = useState(true);
+  const font = "'Noto Sans Nabataean', sans-serif";
+  return (
+    <div style={{ margin: "0 16px 10px", padding: "0 12px", background: "rgba(167,139,250,0.06)", border: "1px solid rgba(167,139,250,0.2)", borderRadius: 7 }}>
+      <button
+        onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
+        style={{
+          display: "flex", alignItems: "center", justifyContent: "space-between",
+          width: "100%", height: 44, padding: 0, background: "transparent", border: "none", cursor: "pointer",
+        }}>
+        <span style={{ fontSize: TYPE.label, color: MC.purple, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: font }}>▸ AI Summary</span>
+        <span style={{ fontSize: TYPE.label, color: MC.muted, fontFamily: font }}>{open ? "Hide ▲" : "Show ▼"}</span>
+      </button>
+      {open && (
+        <div style={{ paddingBottom: 12, fontSize: TYPE.body, color: MC.text, lineHeight: 1.5, fontFamily: font }}>{text}</div>
+      )}
     </div>
   );
 }
@@ -341,7 +356,6 @@ function SwipeableCard({ onDismiss, onSwipeLeft, disabled, children }) {
 function MobileFeedCard({ article, isDismissed, isExpanded, summary, isSummarizing, summaryError,
                           isLiked, isDisliked, onToggle, onSummarize,
                           onDismiss, onUndismiss, onSwipeLeft, onLike, onDislike, onUnlike, onUndislike }) {
-  const [summaryOpen, setSummaryOpen] = useState(true);
   return (
     <SwipeableCard onDismiss={onDismiss} onSwipeLeft={onSwipeLeft} disabled={isDismissed}>
       <div style={{ background: MC.surf, borderBottom: `1px solid ${MC.border}` }}>
@@ -393,20 +407,7 @@ function MobileFeedCard({ article, isDismissed, isExpanded, summary, isSummarizi
           </div>
         )}
 
-        {/* AI summary (collapsible) */}
-        {summary && (
-          <div style={{ margin: "0 16px 10px", padding: "10px 12px", background: "rgba(232,135,75,0.06)", border: "1px solid rgba(232,135,75,0.18)", borderRadius: 7 }}>
-            <div
-              onClick={() => setSummaryOpen(o => !o)}
-              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", userSelect: "none", marginBottom: summaryOpen ? 4 : 0 }}>
-              <span style={{ fontSize: TYPE.label, color: MC.accent, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: "'Noto Sans Nabataean', sans-serif" }}>▸ AI Summary</span>
-              <span style={{ fontSize: TYPE.label, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summaryOpen ? "Hide ▲" : "Show ▼"}</span>
-            </div>
-            {summaryOpen && (
-              <div style={{ fontSize: TYPE.body, color: MC.text, lineHeight: 1.5, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summary}</div>
-            )}
-          </div>
-        )}
+        {summary && <AiSummary text={summary} />}
 
         <CardActions
           article={article} isDismissed={isDismissed}
@@ -425,7 +426,6 @@ function MobileDigestCard({ rank, pick, isExpanded, summary, isSummarizing, summ
                             isLiked, isDisliked, onToggle, onSummarize,
                             onDismiss, onSwipeLeft, onLike, onDislike, onUnlike, onUndislike }) {
   const { article, reason } = pick;
-  const [summaryOpen, setSummaryOpen] = useState(true);
   return (
     <SwipeableCard onDismiss={onDismiss} onSwipeLeft={onSwipeLeft}>
       <div style={{ background: MC.surf, borderBottom: `1px solid ${MC.border}` }}>
@@ -456,19 +456,7 @@ function MobileDigestCard({ rank, pick, isExpanded, summary, isSummarizing, summ
             {article.excerpt}
           </div>
         )}
-        {summary && (
-          <div style={{ margin: "0 16px 10px", padding: "10px 12px", background: "rgba(232,135,75,0.06)", border: "1px solid rgba(232,135,75,0.18)", borderRadius: 7 }}>
-            <div
-              onClick={() => setSummaryOpen(o => !o)}
-              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", userSelect: "none", marginBottom: summaryOpen ? 4 : 0 }}>
-              <span style={{ fontSize: TYPE.label, color: MC.accent, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: "'Noto Sans Nabataean', sans-serif" }}>▸ AI Summary</span>
-              <span style={{ fontSize: TYPE.label, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summaryOpen ? "Hide ▲" : "Show ▼"}</span>
-            </div>
-            {summaryOpen && (
-              <div style={{ fontSize: TYPE.body, color: MC.text, lineHeight: 1.5, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summary}</div>
-            )}
-          </div>
-        )}
+        {summary && <AiSummary text={summary} />}
         <CardActions
           article={article} isDismissed={false}
           summary={summary} isSummarizing={isSummarizing} summaryError={summaryError}
@@ -694,6 +682,7 @@ function MobileBottomNav({ tab, onTab }) {
     }}>
       {tabs.map(({ id, label, Icon }) => (
         <button key={id} onClick={() => onTab(id)}
+          aria-current={tab === id ? "page" : undefined}
           style={{
             flex: 1, height: 56, minHeight: 44,
             display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4,
