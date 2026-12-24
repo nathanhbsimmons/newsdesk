@@ -105,8 +105,11 @@ newsdesk/
 ├── src/
 │   ├── main.jsx       # React entry point
 │   ├── AuthGate.jsx   # Sign-in screen
-│   ├── NewsDesk.jsx   # Desktop layout; connects the hooks to both layouts
+│   ├── NewsDesk.jsx   # App state; picks the desktop or mobile layout
+│   ├── DesktopNewsDesk.jsx  # Desktop layout
+│   ├── desktop/       # Parts of the desktop layout
 │   ├── MobileNewsDesk.jsx  # Mobile layout
+│   ├── mobile/        # Parts of the mobile layout
 │   ├── hooks/         # Sources and sync, articles, preferences, AI calls, localStorage
 │   ├── useVisibleArticles.js  # Which articles are shown, counted and sent to the digest
 │   └── utils.js       # strip() and ago() helpers
