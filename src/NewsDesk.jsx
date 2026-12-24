@@ -763,6 +763,10 @@ function DigestCard({ rank, pick, isExpanded, summary, isSummarizing, summaryErr
         </div>
       )}
 
+      {summaryError && (
+        <div role="alert" style={{ padding:"0 16px 8px", fontSize:11, color:C.red, lineHeight:1.5 }}>{summaryError}</div>
+      )}
+
       <div style={{ padding:"6px 16px 12px", display:"flex", gap:6, alignItems:"center" }}>
         <a href={article.link} target="_blank" rel="noreferrer"
           onMouseEnter={() => setBtnHov("read")} onMouseLeave={() => setBtnHov(null)}
@@ -995,6 +999,10 @@ function ArticleCard({ article, isDismissed, isExpanded, summary, isSummarizing,
           <div style={{ fontSize:9, color:"#e8874b", textTransform:"uppercase", letterSpacing:"0.14em", marginBottom:5 }}>▸ AI Summary</div>
           <div style={{ fontSize:12, color:"#c8cdd8", lineHeight:1.7 }}>{summary}</div>
         </div>
+      )}
+
+      {summaryError && (
+        <div role="alert" style={{ padding:"0 16px 8px", fontSize:11, color:C.red, lineHeight:1.5 }}>{summaryError}</div>
       )}
 
       <div style={{ padding:"6px 16px 12px", display:"flex", gap:6, alignItems:"center" }}>

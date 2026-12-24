@@ -474,12 +474,14 @@ describe("AI Summary", () => {
     await screen.findByText("Incredible insight here.");
   });
 
-  it("shows '✓ Summarized' on the button after completion", async () => {
+  it("removes only that article's summary button after completion", async () => {
     vi.stubGlobal("fetch", setupFetch({ summarizeResponse: summaryOk() }));
     render(<NewsDesk />);
     await waitForArticles();
+    const before = screen.getAllByText("✦ AI Summary").length;
     fireEvent.click(screen.getAllByText("✦ AI Summary")[0]);
-    await screen.findByText("✓ Summarized");
+    await screen.findByText("AI summary text.");
+    expect(screen.getAllByText("✦ AI Summary")).toHaveLength(before - 1);
   });
 
   it("shows 'Summary unavailable.' on fetch error", async () => {
@@ -493,18 +495,33 @@ describe("AI Summary", () => {
     await screen.findByText("Summary unavailable.");
   });
 
-  it("does not call summarize again if button is already summarized", async () => {
-    vi.stubGlobal("fetch", setupFetch({ summarizeResponse: summaryOk() }));
+  it("shows the server's reason when summarizing fails, and clears it on a successful retry", async () => {
+    const replies = [
+      { ok: false, json: () => Promise.resolve({ error: "Credit balance is too low" }) },
+      summaryOk("Worked the second time."),
+    ];
+    const base = setupFetch();
+    vi.stubGlobal("fetch", vi.fn((url, opts) =>
+      url === "/api/summarize" ? Promise.resolve(replies.shift()) : base(url, opts)));
     render(<NewsDesk />);
     await waitForArticles();
     fireEvent.click(screen.getAllByText("✦ AI Summary")[0]);
-    await screen.findByText("✓ Summarized");
-    const callsBefore = fetch.mock.calls.filter(([u]) => u === "/api/summarize").length;
-    fireEvent.click(screen.getAllByText("✓ Summarized")[0]);
-    await waitFor(() => {
-      const callsAfter = fetch.mock.calls.filter(([u]) => u === "/api/summarize").length;
-      expect(callsAfter).toBe(callsBefore);
-    });
+    await screen.findByText("Credit balance is too low");
+    fireEvent.click(screen.getByText("⚠ Retry"));
+    await screen.findByText("Worked the second time.");
+    expect(screen.queryByText("Credit balance is too low")).not.toBeInTheDocument();
+  });
+
+  it("shows the reason on digest cards too", async () => {
+    const base = setupFetch({ digestPicks: [{ index: 1, reason: "Great pick" }] });
+    vi.stubGlobal("fetch", vi.fn((url, opts) =>
+      url === "/api/summarize" ? Promise.reject(new Error("net fail")) : base(url, opts)));
+    render(<NewsDesk />);
+    await waitForArticles();
+    fireEvent.click(within(sidebarNav()).getByText("✦ Top 5 Digest"));
+    await screen.findByText("Great pick");
+    fireEvent.click(screen.getByText("✦ AI Summary"));
+    await screen.findByText("Summary unavailable.");
   });
 });
 

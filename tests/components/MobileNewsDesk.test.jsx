@@ -260,6 +260,7 @@ describe("MobileApp — feed tab (default)", () => {
     const summaryErrors = { "tldr::a1": "Summary unavailable." };
     render(<MobileApp {...makeProps({ summaryErrors })} />);
     expect(screen.getAllByText("⚠ Retry").length).toBeGreaterThan(0);
+    expect(screen.getByText("Summary unavailable.")).toBeInTheDocument();
   });
 
   it("calls setExpandedId when article title area is clicked", () => {

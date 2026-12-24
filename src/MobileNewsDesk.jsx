@@ -236,6 +236,12 @@ function MobileSourcePills({ sources, activeSrc, showDismissed, countFor, onSele
 function CardActions({ article, isDismissed, summary, isSummarizing, summaryError, isLiked, isDisliked,
                        onSummarize, onUndismiss, onLike, onDislike, onUnlike, onUndislike }) {
   return (
+    <>
+    {summaryError && (
+      <div role="alert" style={{ padding: "0 16px 6px", fontSize: 12, color: MC.red, lineHeight: 1.5, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+        {summaryError}
+      </div>
+    )}
     <div style={{ display: "flex", alignItems: "center", padding: "4px 12px 10px", gap: 4 }}>
       <a
         href={article.link} target="_blank" rel="noreferrer"
@@ -269,6 +275,7 @@ function CardActions({ article, isDismissed, summary, isSummarizing, summaryErro
         onUnlike={onUnlike} onUndislike={onUndislike}
       />
     </div>
+    </>
   );
 }
 
