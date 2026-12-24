@@ -38,6 +38,10 @@ const K_SRC     = "nd-sources";
 const K_ART     = "nd-articles";
 const K_PREFS   = "nd-prefs";
 const K_BLOCKED = "nd-blocked";
+const K_SUMS    = "nd-summaries";
+const K_DIGEST  = "nd-digest";
+
+const MAX_SAVED_SUMMARIES = 100;
 
 const C = {
   bg:      "#0b0d12",
@@ -73,12 +77,14 @@ export default function NewsDesk() {
   const [newUrl, setNewUrl]           = useState("");
   const [tick, setTick]               = useState(0);
   const [digest, setDigest]           = useState(null);
+  const [digestCreatedAt, setDigestCreatedAt] = useState(null);
   const [digestLoading, setDigestLoading] = useState(false);
   const [prefs, setPrefs]             = useState({ liked: [], disliked: [] });
   const [dragSrcId, setDragSrcId]     = useState(null);
   const [dragOverId, setDragOverId]   = useState(null);
   const [notice, setNotice]           = useState(null);
   const noticeId = useRef(0);
+  const savedSummaries = useRef([]); // [id, { text, at }] pairs, newest first
 
   const showNotice = (message, onUndo) => setNotice({ id: ++noticeId.current, message, onUndo });
 
@@ -127,6 +133,20 @@ export default function NewsDesk() {
     try {
       const p = localStorage.getItem(K_PREFS);
       if (p) setPrefs(JSON.parse(p));
+    } catch {}
+    try {
+      savedSummaries.current = Object.entries(JSON.parse(localStorage.getItem(K_SUMS)) ?? {})
+        .filter(([, s]) => typeof s?.text === "string")
+        .sort((a, b) => b[1].at - a[1].at);
+      setSummaries(Object.fromEntries(savedSummaries.current.map(([id, s]) => [id, s.text])));
+    } catch {}
+    try {
+      const saved = JSON.parse(localStorage.getItem(K_DIGEST));
+      const picks = saved.picks.filter(p => p?.article?.id);
+      if (picks.length > 0) {
+        setDigest(picks);
+        setDigestCreatedAt(saved.createdAt);
+      }
     } catch {}
     setStorageOk(true);
   }, []);
@@ -310,6 +330,14 @@ export default function NewsDesk() {
     });
   };
 
+  const saveSummary = (id, text) => {
+    savedSummaries.current = [
+      [id, { text, at: Date.now() }],
+      ...savedSummaries.current.filter(([other]) => other !== id),
+    ].slice(0, MAX_SAVED_SUMMARIES);
+    try { localStorage.setItem(K_SUMS, JSON.stringify(Object.fromEntries(savedSummaries.current))); } catch {}
+  };
+
   const summarize = async (article) => {
     setSummarizing(p => ({ ...p, [article.id]: true }));
     setSummaryErrors(p => { const n = { ...p }; delete n[article.id]; return n; });
@@ -322,6 +350,7 @@ export default function NewsDesk() {
       const data = await res.json();
       if (data.summary) {
         setSummaries(p => ({ ...p, [article.id]: data.summary }));
+        saveSummary(article.id, data.summary);
       } else {
         setSummaryErrors(p => ({ ...p, [article.id]: data.error || "Failed to summarize." }));
       }
@@ -335,8 +364,12 @@ export default function NewsDesk() {
   const runDigest = async () => {
     const unread = articles.filter(a => isArticleVisible(a, { dismissed, blocked, activeSrc: null }));
     if (unread.length === 0) return;
+    // A failed or empty reply keeps the digest you already have.
+    const fail = () => {
+      if (digest?.length) showNotice("Couldn't update digest");
+      else setDigest([]);
+    };
     setDigestLoading(true);
-    setDigest(null);
     try {
       const res = await fetch("/api/digest", {
         method: "POST",
@@ -348,9 +381,13 @@ export default function NewsDesk() {
         ...p,
         article: unread[p.index - 1],
       })).filter(p => p.article);
+      if (picks.length === 0) return fail();
+      const createdAt = Date.now();
       setDigest(picks);
+      setDigestCreatedAt(createdAt);
+      try { localStorage.setItem(K_DIGEST, JSON.stringify({ createdAt, picks })); } catch {}
     } catch {
-      setDigest([]);
+      fail();
     } finally {
       setDigestLoading(false);
     }
@@ -467,6 +504,7 @@ export default function NewsDesk() {
         onSummarize={summarize}
         onRunDigest={runDigest}
         countFor={countFor}
+        digestCreatedAt={digestCreatedAt}
         notice={notice}
         onCloseNotice={() => setNotice(null)}
       />
@@ -608,6 +646,7 @@ export default function NewsDesk() {
           ) : showDigest ? (
             <DigestPanel
               digest={digest}
+              createdAt={digestCreatedAt}
               loading={digestLoading}
               dismissed={dismissed}
               summaries={summaries}
@@ -662,7 +701,7 @@ export default function NewsDesk() {
   );
 }
 
-function DigestPanel({ digest, loading, dismissed, summaries, summarizing, summaryErrors, expandedId, likedIds, dislikedIds, onToggle, onSummarize, onDismiss, onBlock, onLike, onDislike, onUnlike, onUndislike }) {
+function DigestPanel({ digest, createdAt, loading, dismissed, summaries, summarizing, summaryErrors, expandedId, likedIds, dislikedIds, onToggle, onSummarize, onDismiss, onBlock, onLike, onDislike, onUnlike, onUndislike }) {
   if (loading) {
     return (
       <div style={{ display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", height:220, gap:12 }}>
@@ -682,7 +721,7 @@ function DigestPanel({ digest, loading, dismissed, summaries, summarizing, summa
   return (
     <div>
       <div style={{ marginBottom:18, padding:"10px 14px", background:"rgba(167,139,250,0.06)", border:"1px solid rgba(167,139,250,0.18)", borderRadius:8 }}>
-        <div style={{ fontSize:9, color:"#a78bfa", letterSpacing:"0.18em", textTransform:"uppercase", marginBottom:4 }}>▸ AI-curated · top 5 from {new Date().toLocaleDateString("en-US", { month:"short", day:"numeric" })}</div>
+        <div style={{ fontSize:9, color:"#a78bfa", letterSpacing:"0.18em", textTransform:"uppercase", marginBottom:4 }}>▸ AI-curated · top 5 from {new Date(createdAt ?? Date.now()).toLocaleDateString("en-US", { month:"short", day:"numeric" })}</div>
         <div style={{ fontSize:11, color:"#4a5268", lineHeight:1.6 }}>Claude ranked these as the stories most likely to catch your attention right now.</div>
       </div>
       {visible.map((pick, i) => (

@@ -86,7 +86,10 @@ function MobileSignal({ isLiked, isDisliked, onLike, onDislike, onUnlike, onUndi
 }
 
 // ── Top app bar ─────────────────────────────────────────────────────────────
-function MobileTopBar({ tab, unreadCount, fetching, onRefresh, activeSrc, showDismissed, onShuffle }) {
+function MobileTopBar({ tab, unreadCount, fetching, onRefresh, digestLoading, onRegenerate,
+                        activeSrc, showDismissed, onShuffle }) {
+  const onDigest = tab === "digest";
+  const busy = onDigest ? digestLoading : fetching;
   return (
     <div style={{
       height: "calc(56px + env(safe-area-inset-top, 0px) + 10px)",
@@ -133,14 +136,14 @@ function MobileTopBar({ tab, unreadCount, fetching, onRefresh, activeSrc, showDi
           </button>
         )}
         <button
-          onClick={onRefresh}
-          aria-label="Refresh feeds"
+          onClick={onDigest ? onRegenerate : onRefresh}
+          disabled={onDigest && digestLoading}
+          aria-label={onDigest ? "Regenerate digest" : "Refresh feeds"}
           style={{
-            ...iconBtn, width: 44, height: 44, fontSize: 17, fontFamily: "inherit",
-            border: `1px solid ${fetching ? "rgba(232,135,75,0.3)" : MC.border}`,
-            color: fetching ? MC.accent : MC.muted,
+            ...iconBtn, width: 44, height: 44, fontSize: 20, fontFamily: "inherit",
+            color: !busy ? MC.muted : onDigest ? MC.purple : MC.accent,
           }}>
-          <span style={{ display: "inline-block", animation: fetching ? "spin 0.8s linear infinite" : "none" }}>↻</span>
+          <span style={{ display: "inline-block", animation: busy ? "spin 0.8s linear infinite" : "none" }}>↻</span>
         </button>
       </div>
     </div>
@@ -491,10 +494,10 @@ function MobileDigestCard({ rank, pick, isExpanded, summary, isSummarizing, summ
 }
 
 // ── Digest tab ───────────────────────────────────────────────────────────────
-function MobileDigestView({ digest, loading, dismissed, blocked, summaries, summarizing, summaryErrors, expandedId,
+function MobileDigestView({ digest, createdAt, loading, dismissed, blocked, summaries, summarizing, summaryErrors, expandedId,
                             likedIds, dislikedIds, onToggle, onSummarize, onDismiss, onSwipeLeft, onMore,
-                            onLike, onDislike, onUnlike, onUndislike, onRegenerate }) {
-  if (loading) {
+                            onLike, onDislike, onUnlike, onUndislike }) {
+  if (loading && !digest?.length) {
     return (
       <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12 }}>
         <span style={{ width: 18, height: 18, borderRadius: "50%", border: "2px solid #1e2230", borderTopColor: MC.purple, display: "inline-block", animation: "spin 0.7s linear infinite" }} />
@@ -522,16 +525,17 @@ function MobileDigestView({ digest, loading, dismissed, blocked, summaries, summ
       {/* Header banner */}
       <div style={{ margin: "12px 14px 4px", padding: "12px 14px", background: "rgba(167,139,250,0.06)", border: "1px solid rgba(167,139,250,0.2)", borderRadius: 10 }}>
         <div style={{ fontSize: TYPE.label, color: MC.purple, letterSpacing: "0.18em", textTransform: "uppercase", marginBottom: 4, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
-          ▸ AI-curated · {new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+          ▸ AI-curated · {new Date(createdAt ?? Date.now()).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
         </div>
-        <div style={{ fontSize: TYPE.meta, color: MC.muted, lineHeight: 1.6, marginBottom: 10, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+        <div style={{ fontSize: TYPE.meta, color: MC.muted, lineHeight: 1.6, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
           Claude ranked these as the stories most likely to catch your attention.
         </div>
-        <button onClick={onRegenerate}
-          style={{ ...mBtn, width: "auto", padding: "8px 14px", color: MC.purple, borderColor: "rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.07)", fontSize: TYPE.meta }}>
-          ↻ Regenerate
-        </button>
       </div>
+      {visible.length === 0 && (
+        <div style={{ textAlign: "center", padding: "40px 32px", color: MC.muted, fontSize: TYPE.body, lineHeight: 1.5, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+          You've finished this digest. Tap ↻ at the top for a new one.
+        </div>
+      )}
       {visible.map((pick, i) => (
         <MobileDigestCard
           key={pick.article.id}
@@ -729,7 +733,7 @@ export default function MobileApp({
   summaries, summarizing, summaryErrors, shuffledIds, onShuffle,
   expandedId, setExpandedId,
   showAdd, setShowAdd, newName, setNewName, newUrl, setNewUrl,
-  digest, digestLoading, prefs,
+  digest, digestCreatedAt, digestLoading, prefs,
   onAddSource, onRemoveSource, onReorderSource, onRefresh,
   onDismiss, onUndismiss, onBlock, onUnblock, onClearDismissed,
   onLike, onDislike, onUnlike, onUndislike,
@@ -783,6 +787,8 @@ export default function MobileApp({
         unreadCount={countFor(activeSrc)}
         fetching={fetching}
         onRefresh={onRefresh}
+        digestLoading={digestLoading}
+        onRegenerate={onRunDigest}
         activeSrc={activeSrc}
         showDismissed={showDismissed}
         onShuffle={onShuffle}
@@ -855,7 +861,7 @@ export default function MobileApp({
       {/* ── Digest tab ── */}
       {tab === "digest" && (
         <MobileDigestView
-          digest={digest} loading={digestLoading} dismissed={dismissed} blocked={blocked}
+          digest={digest} createdAt={digestCreatedAt} loading={digestLoading} dismissed={dismissed} blocked={blocked}
           summaries={summaries} summarizing={summarizing} summaryErrors={summaryErrors}
           expandedId={expandedId} likedIds={likedIds} dislikedIds={dislikedIds}
           onToggle={id => setExpandedId(expandedId === id ? null : id)}
@@ -863,7 +869,6 @@ export default function MobileApp({
           onSwipeLeft={clip} onMore={openSheet}
           onLike={onLike} onDislike={onDislike}
           onUnlike={onUnlike} onUndislike={onUndislike}
-          onRegenerate={onRunDigest}
         />
       )}
 

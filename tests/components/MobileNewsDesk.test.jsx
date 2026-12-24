@@ -923,3 +923,41 @@ describe("MobileApp — action sheet", () => {
     expect(screen.queryByLabelText("More actions")).not.toBeInTheDocument();
   });
 });
+
+// ── Digest date and tab-aware refresh ─────────────────────────────────────────
+
+describe("MobileApp — digest date and refresh button", () => {
+  const DIGEST = [{ index: 1, reason: "Pick", article: ARTICLES[0] }];
+  const openDigest = (props) => {
+    render(<MobileApp {...makeProps({ digest: DIGEST, ...props })} />);
+    fireEvent.click(screen.getByText("Digest"));
+  };
+
+  it("shows when the digest was made, not today's date", () => {
+    vi.setSystemTime(new Date(2026, 11, 23, 9));
+    openDigest({ digestCreatedAt: new Date(2026, 11, 22, 18).getTime() });
+    expect(screen.getByText(/Dec 22/)).toBeInTheDocument();
+  });
+
+  it("refreshes feeds on Feed and Sources, and the digest on Digest", () => {
+    const onRefresh = vi.fn(), onRunDigest = vi.fn();
+    openDigest({ onRefresh, onRunDigest });
+    fireEvent.click(screen.getByLabelText("Regenerate digest"));
+    expect(onRunDigest).toHaveBeenCalledTimes(1);
+    expect(onRefresh).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Sources"));
+    fireEvent.click(screen.getByLabelText("Refresh feeds"));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the current picks on screen while regenerating, with the button disabled", () => {
+    openDigest({ digestLoading: true });
+    expect(screen.getByText("Pick")).toBeInTheDocument();
+    expect(screen.getByLabelText("Regenerate digest")).toBeDisabled();
+  });
+
+  it("says so when every pick has been dismissed", () => {
+    openDigest({ dismissed: new Set(["tldr::a1"]) });
+    expect(screen.getByText(/finished this digest/i)).toBeInTheDocument();
+  });
+});

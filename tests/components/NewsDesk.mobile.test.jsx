@@ -149,3 +149,95 @@ describe("Blocking from the digest", () => {
     expect(screen.queryByText("Worth it")).not.toBeInTheDocument();
   });
 });
+
+describe("Saved summaries and digest", () => {
+  const pick = { index: 1, reason: "Older reason", article: {
+    id: "one::https://alpha.test/1", sourceId: "one", sourceName: "Source One", sourceColor: "#4FC3F7",
+    title: "Alpha Story", link: "https://alpha.test/1", excerpt: "x", pubDate: new Date().toISOString(),
+  } };
+  const saveDigest = () =>
+    localStorage.setItem("nd-digest", JSON.stringify({ createdAt: Date.now(), picks: [pick] }));
+
+  it("keeps a summary after iOS closes the app", async () => {
+    const { unmount } = render(<NewsDesk />);
+    await screen.findByText("Alpha Story");
+    fireEvent.click(screen.getAllByText("✦ AI")[0]);
+    await screen.findByText("Short summary.");
+    unmount();
+    render(<NewsDesk />);
+    expect(await screen.findByText("Short summary.")).toBeInTheDocument();
+    expect(callsTo("/api/summarize").length).toBe(1);
+  });
+
+  it("keeps the digest after iOS closes the app", async () => {
+    const { unmount } = render(<NewsDesk />);
+    await screen.findByText("Alpha Story");
+    fireEvent.click(screen.getByText("Digest"));
+    await screen.findByText("Worth it");
+    unmount();
+    render(<NewsDesk />);
+    await screen.findByText("Alpha Story");
+    fireEvent.click(screen.getByText("Digest"));
+    expect(screen.getByText("Worth it")).toBeInTheDocument();
+    expect(callsTo("/api/digest").length).toBe(1);
+  });
+
+  it("keeps only the newest 100 summaries", async () => {
+    const old = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`old${i}`, { text: "t", at: i + 1 }]));
+    localStorage.setItem("nd-summaries", JSON.stringify(old));
+    render(<NewsDesk />);
+    await screen.findByText("Alpha Story");
+    fireEvent.click(screen.getAllByText("✦ AI")[0]);
+    await screen.findByText("Short summary.");
+    const saved = stored("nd-summaries");
+    expect(Object.keys(saved).length).toBe(100);
+    expect(saved.old0).toBeUndefined();
+    expect(saved.old1).toBeDefined();
+    expect(saved["one::https://alpha.test/1"].text).toBe("Short summary.");
+  });
+
+  it.each([
+    ["the network is down", () => Promise.reject(new Error("offline"))],
+    ["the server returns an error", () => json({ error: "boom" }, false)],
+  ])("keeps the old digest when %s", async (_, reply) => {
+    saveDigest();
+    digestReply = reply;
+    render(<NewsDesk />);
+    await screen.findByText("Alpha Story");
+    fireEvent.click(screen.getByText("Digest"));
+    fireEvent.click(screen.getByLabelText("Regenerate digest"));
+    expect(await screen.findByText("Couldn't update digest")).toBeInTheDocument();
+    expect(screen.getByText("Older reason")).toBeInTheDocument();
+    expect(stored("nd-digest").picks.length).toBe(1);
+  });
+
+  it("explains when the first digest fails, and does not save it", async () => {
+    digestReply = () => json({ error: "boom" }, false);
+    render(<NewsDesk />);
+    await screen.findByText("Alpha Story");
+    fireEvent.click(screen.getByText("Digest"));
+    expect(await screen.findByText(/Could not generate digest/)).toBeInTheDocument();
+    expect(stored("nd-digest")).toBeNull();
+  });
+
+  it.each(["{bad", "null", "[]", '{"a":null}', '{"picks":[null]}'])("still works when saved data is %s", async (raw) => {
+    localStorage.setItem("nd-summaries", raw);
+    localStorage.setItem("nd-digest", raw);
+    render(<NewsDesk />);
+    await screen.findByText("Alpha Story");
+    fireEvent.click(screen.getAllByText("✦ AI")[0]);
+    expect(await screen.findByText("Short summary.")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Digest"));
+    expect(await screen.findByText("Worth it")).toBeInTheDocument();
+  });
+
+  it("still works when storage is full", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("QuotaExceededError"); });
+    render(<NewsDesk />);
+    await screen.findByText("Alpha Story");
+    fireEvent.click(screen.getAllByText("✦ AI")[0]);
+    expect(await screen.findByText("Short summary.")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Digest"));
+    expect(await screen.findByText("Worth it")).toBeInTheDocument();
+  });
+});
