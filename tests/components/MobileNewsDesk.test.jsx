@@ -263,26 +263,18 @@ describe("MobileApp — feed tab (default)", () => {
     expect(screen.getByText("Summary unavailable.")).toBeInTheDocument();
   });
 
-  it("calls setExpandedId when article title area is clicked", () => {
+  it("expands a card with the Expand button", () => {
     const setExpandedId = vi.fn();
     render(<MobileApp {...makeProps({ setExpandedId })} />);
-    // Article header is a div wrapping the title with onClick=onToggle
-    const title = screen.getByText("Mobile Article One");
-    // Walk up to the clickable header div (has cursor:pointer, is a direct parent)
-    let el = title.parentElement;
-    while (el && !el.style?.cursor?.includes("pointer")) el = el.parentElement;
-    if (el) fireEvent.click(el);
-    expect(setExpandedId).toHaveBeenCalled();
+    fireEvent.click(screen.getAllByLabelText("Expand")[0]);
+    expect(setExpandedId).toHaveBeenCalledWith("tldr::a1");
   });
 
   it("calls onLike when like button is clicked", () => {
     const onLike = vi.fn();
     render(<MobileApp {...makeProps({ onLike })} />);
-    const likeBtn = document.querySelector("[title='Like']");
-    if (likeBtn) {
-      fireEvent.click(likeBtn);
-      expect(onLike).toHaveBeenCalled();
-    }
+    fireEvent.click(screen.getAllByLabelText("Like")[0]);
+    expect(onLike).toHaveBeenCalledWith(ARTICLES[0]);
   });
 
   it("shows liked state on liked articles", () => {
@@ -502,15 +494,12 @@ describe("MobileApp — digest tab", () => {
     expect(screen.getByText("Mobile Article One")).toBeInTheDocument();
   });
 
-  it("clicking a digest card header calls setExpandedId (onToggle)", () => {
+  it("expands a digest card with the Expand button", () => {
     const setExpandedId = vi.fn();
-    const digest = [{ index: 1, reason: "Top pick", article: ARTICLES[0] }];
-    render(<MobileApp {...makeProps({ digest, digestLoading: false, setExpandedId })} />);
+    render(<MobileApp {...makeProps({ setExpandedId, digest: [{ index: 1, reason: "Pick", article: ARTICLES[0] }] })} />);
     fireEvent.click(screen.getByText("Digest"));
-    const title = screen.getByText("Mobile Article One");
-    // Click the title — event bubbles to the header div with onClick=onToggle
-    fireEvent.click(title);
-    expect(setExpandedId).toHaveBeenCalled();
+    fireEvent.click(screen.getAllByLabelText("Expand")[0]);
+    expect(setExpandedId).toHaveBeenCalledWith("tldr::a1");
   });
 
   it("swiping right on a digest card calls onDismiss", () => {
@@ -528,16 +517,10 @@ describe("MobileApp — digest tab", () => {
 
   it("clicking like in digest card calls onLike", () => {
     const onLike = vi.fn();
-    const digest = [{ index: 1, reason: "Great", article: ARTICLES[0] }];
-    render(<MobileApp {...makeProps({ digest, digestLoading: false, onLike })} />);
+    render(<MobileApp {...makeProps({ digest: [{ index: 1, reason: "Great", article: ARTICLES[0] }], onLike })} />);
     fireEvent.click(screen.getByText("Digest"));
-    screen.getByText("Great");
-    // First signal button (like) contains SignalFull SVG (4 <rect>s)
-    const signalBtns = document.querySelectorAll("button svg rect[x='0']");
-    if (signalBtns.length > 0) {
-      fireEvent.click(signalBtns[0].closest("button"));
-      expect(onLike).toHaveBeenCalled();
-    }
+    fireEvent.click(screen.getAllByLabelText("Like")[0]);
+    expect(onLike).toHaveBeenCalledWith(ARTICLES[0]);
   });
 });
 
@@ -554,27 +537,18 @@ describe("MobileApp — dismissed article callbacks", () => {
     expect(onUndismiss).toHaveBeenCalledWith("tldr::a1");
   });
 
-  it("calls onLike when signal-full button is clicked on a dismissed article", () => {
+  it("calls onLike when the like button is clicked on a dismissed article", () => {
     const onLike = vi.fn();
     render(<MobileApp {...makeProps({ showDismissed: true, dismissed: dismissedSet, onLike })} />);
-    // All signal buttons: first rect has x='0'
-    const signalRects = document.querySelectorAll("button svg rect[x='0']");
-    if (signalRects.length > 0) {
-      fireEvent.click(signalRects[0].closest("button"));
-    }
-    // onLike may or may not be called depending on button order — just verify no throws
-    expect(screen.getByText("Mobile Article One")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByLabelText("Like")[0]);
+    expect(onLike).toHaveBeenCalledWith(ARTICLES[0]);
   });
 
-  it("calls onDislike when signal-low button is clicked on a dismissed article", () => {
+  it("calls onDislike when the dislike button is clicked on a dismissed article", () => {
     const onDislike = vi.fn();
     render(<MobileApp {...makeProps({ showDismissed: true, dismissed: dismissedSet, onDislike })} />);
-    // Signal-low buttons contain SVG with opacity attribute
-    const opacityRects = document.querySelectorAll("button svg rect[opacity]");
-    if (opacityRects.length > 0) {
-      fireEvent.click(opacityRects[0].closest("button"));
-    }
-    expect(screen.getByText("Mobile Article One")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByLabelText("Dislike")[0]);
+    expect(onDislike).toHaveBeenCalledWith(ARTICLES[0]);
   });
 
 });
@@ -619,34 +593,16 @@ describe("LoadingDots", () => {
 describe("MobileApp — unlike and undislike in feed", () => {
   it("calls onUnlike when article is already liked and like button is clicked again", () => {
     const onUnlike = vi.fn();
-    const prefs = { liked: [{ id: "tldr::a1" }], disliked: [] };
-    render(<MobileApp {...makeProps({ prefs, onUnlike })} />);
-    // The AI summarize button is before the MobileSignal div in CardActions
-    const aiBtn = screen.getAllByText("✦ AI")[0];
-    const signalDiv = aiBtn.parentElement.lastElementChild;
-    const likeBtn = signalDiv?.querySelector("button");
-    if (likeBtn) {
-      fireEvent.click(likeBtn);
-      expect(onUnlike).toHaveBeenCalled();
-    } else {
-      expect(true).toBe(true);
-    }
+    render(<MobileApp {...makeProps({ prefs: { liked: [{ id: "tldr::a1" }], disliked: [] }, onUnlike })} />);
+    fireEvent.click(screen.getAllByLabelText("Remove like")[0]);
+    expect(onUnlike).toHaveBeenCalledWith("tldr::a1");
   });
 
   it("calls onUndislike when article is already disliked and dislike button is clicked again", () => {
     const onUndislike = vi.fn();
-    const prefs = { liked: [], disliked: [{ id: "tldr::a1" }] };
-    render(<MobileApp {...makeProps({ prefs, onUndislike })} />);
-    // The second button inside the MobileSignal div is the SignalLow (dislike/undislike) button
-    const aiBtn = screen.getAllByText("✦ AI")[0];
-    const signalDiv = aiBtn.parentElement.lastElementChild;
-    const buttons = signalDiv?.querySelectorAll("button");
-    if (buttons?.length >= 2) {
-      fireEvent.click(buttons[1]);
-      expect(onUndislike).toHaveBeenCalled();
-    } else {
-      expect(true).toBe(true);
-    }
+    render(<MobileApp {...makeProps({ prefs: { liked: [], disliked: [{ id: "tldr::a1" }] }, onUndislike })} />);
+    fireEvent.click(screen.getAllByLabelText("Remove dislike")[0]);
+    expect(onUndislike).toHaveBeenCalledWith("tldr::a1");
   });
 });
 
@@ -663,14 +619,14 @@ describe("MobileApp — expanded state and excerpt/summary coverage", () => {
   const DIGEST_WITH_EXCERPT = [{ index: 1, reason: "Has excerpt", article: ARTICLES[0] }];
   const DIGEST_NO_EXCERPT   = [{ index: 1, reason: "No excerpt",  article: ARTICLE_NO_EXCERPT }];
 
-  it("shows ▲ toggle icon when digest card is expanded (isExpanded=true branch)", () => {
+  it("shows the Collapse button when digest card is expanded (isExpanded=true branch)", () => {
     render(<MobileApp {...makeProps({
       digest: DIGEST_WITH_EXCERPT,
       digestLoading: false,
       expandedId: ARTICLES[0].id,
     })} />);
     fireEvent.click(screen.getByText("Digest"));
-    expect(screen.getByText("▲")).toBeInTheDocument();
+    expect(screen.getByLabelText("Collapse")).toHaveAttribute("aria-expanded", "true");
   });
 
   it("renders expanded digest card with excerpt (isExpanded && article.excerpt truthy branch)", () => {
@@ -716,24 +672,18 @@ describe("MobileApp — expanded state and excerpt/summary coverage", () => {
     expect(screen.getByText("Pick two")).toBeInTheDocument();
   });
 
-  it("collapses expanded feed article when same article header is clicked again", () => {
+  it("collapses an expanded feed card", () => {
     const setExpandedId = vi.fn();
-    render(<MobileApp {...makeProps({ expandedId: ARTICLES[0].id, setExpandedId })} />);
-    fireEvent.click(screen.getByText("Mobile Article One"));
+    render(<MobileApp {...makeProps({ setExpandedId, expandedId: ARTICLES[0].id })} />);
+    fireEvent.click(screen.getAllByLabelText("Collapse")[0]);
     expect(setExpandedId).toHaveBeenCalledWith(null);
   });
 
-  it("collapses expanded digest card when same header is clicked again", () => {
+  it("collapses an expanded digest card", () => {
     const setExpandedId = vi.fn();
-    const digest = [{ index: 1, reason: "Collapse test", article: ARTICLES[0] }];
-    render(<MobileApp {...makeProps({
-      digest,
-      digestLoading: false,
-      expandedId: ARTICLES[0].id,
-      setExpandedId,
-    })} />);
+    render(<MobileApp {...makeProps({ setExpandedId, digest: [{ index: 1, reason: "Pick", article: ARTICLES[0] }], expandedId: ARTICLES[0].id })} />);
     fireEvent.click(screen.getByText("Digest"));
-    fireEvent.click(screen.getByText("Mobile Article One"));
+    fireEvent.click(screen.getAllByLabelText("Collapse")[0]);
     expect(setExpandedId).toHaveBeenCalledWith(null);
   });
 });
@@ -773,42 +723,286 @@ describe("MobileApp — digest card arrow function callbacks", () => {
   it("calls onDislike via arrow function in digest card", () => {
     const onDislike = vi.fn();
     renderDigest({ onDislike });
-    const dislikeRects = document.querySelectorAll("button svg rect[opacity]");
-    if (dislikeRects.length > 0) {
-      fireEvent.click(dislikeRects[0].closest("button"));
-    }
-    expect(screen.getByText("Callback test")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByLabelText("Dislike")[0]);
+    expect(onDislike).toHaveBeenCalledWith(ARTICLES[0]);
   });
 
   it("calls onUnlike via arrow function in digest card when article is liked", () => {
     const onUnlike = vi.fn();
-    const prefs = { liked: [{ id: ARTICLES[0].id }], disliked: [] };
-    renderDigest({ onUnlike, prefs });
-    // Navigate from the AI button to the MobileSignal div, then get the first (like) button
-    const aiBtn = screen.getAllByText("✦ AI")[0];
-    const signalDiv = aiBtn.parentElement.lastElementChild;
-    const likeBtn = signalDiv?.querySelector("button");
-    if (likeBtn) {
-      fireEvent.click(likeBtn);
-      expect(onUnlike).toHaveBeenCalled();
-    } else {
-      expect(true).toBe(true);
-    }
+    renderDigest({ onUnlike, prefs: { liked: [{ id: ARTICLES[0].id }], disliked: [] } });
+    fireEvent.click(screen.getAllByLabelText("Remove like")[0]);
+    expect(onUnlike).toHaveBeenCalledWith(ARTICLES[0].id);
   });
 
   it("calls onUndislike via arrow function in digest card when article is disliked", () => {
     const onUndislike = vi.fn();
-    const prefs = { liked: [], disliked: [{ id: ARTICLES[0].id }] };
-    renderDigest({ onUndislike, prefs });
-    // Second button inside MobileSignal div is the SignalLow (dislike/undislike) button
-    const aiBtn = screen.getAllByText("✦ AI")[0];
-    const signalDiv = aiBtn.parentElement.lastElementChild;
-    const buttons = signalDiv?.querySelectorAll("button");
-    if (buttons?.length >= 2) {
-      fireEvent.click(buttons[1]);
-      expect(onUndislike).toHaveBeenCalled();
-    } else {
-      expect(true).toBe(true);
+    renderDigest({ onUndislike, prefs: { liked: [], disliked: [{ id: ARTICLES[0].id }] } });
+    fireEvent.click(screen.getAllByLabelText("Remove dislike")[0]);
+    expect(onUndislike).toHaveBeenCalledWith(ARTICLES[0].id);
+  });
+});
+
+// ── Swipe safety and scroll position ──────────────────────────────────────────
+
+describe("MobileApp — swipe safety", () => {
+  const cardOf = (title) => screen.getByText(title).closest("[style*='position: relative']");
+
+  it("leaves only vertical panning to the browser", () => {
+    render(<MobileApp {...makeProps()} />);
+    expect(cardOf("Mobile Article One").style.touchAction).toBe("pan-y");
+  });
+
+  it("springs back without dismissing when iOS cancels the touch", () => {
+    const onDismiss = vi.fn();
+    render(<MobileApp {...makeProps({ onDismiss })} />);
+    const card = cardOf("Mobile Article One");
+    fireEvent.touchStart(card, { touches: [{ clientX: 0, clientY: 0 }] });
+    fireEvent.touchMove(card, { touches: [{ clientX: 120, clientY: 0 }] });
+    expect(card.style.transform).toBe("translateX(120px)");
+    fireEvent.touchCancel(card);
+    expect(card.style.transform).toBe("translateX(0px)");
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+});
+
+describe("MobileApp — feed scroll position", () => {
+  const feed = () => screen.getByTestId("feed-scroll");
+  const scrollTo = (top) => { feed().scrollTop = top; fireEvent.scroll(feed()); };
+
+  it("is kept when switching tabs", () => {
+    render(<MobileApp {...makeProps()} />);
+    scrollTo(500);
+    fireEvent.click(screen.getByText("Digest"));
+    fireEvent.click(screen.getByText("Feed"));
+    expect(feed().scrollTop).toBe(500);
+  });
+
+  it("returns to the top for a different source or the dismissed view", () => {
+    const { rerender } = render(<MobileApp {...makeProps()} />);
+    scrollTo(500);
+    rerender(<MobileApp {...makeProps({ activeSrc: "tldr" })} />);
+    expect(feed().scrollTop).toBe(0);
+    scrollTo(300);
+    rerender(<MobileApp {...makeProps({ showDismissed: true })} />);
+    expect(feed().scrollTop).toBe(0);
+  });
+});
+
+// ── Readability and tap targets ───────────────────────────────────────────────
+
+describe("MobileApp — readability and tap targets", () => {
+  const heightOf = (el) => parseInt(el.style.height, 10);
+
+  it("uses 16px inputs in the add-source form", () => {
+    render(<MobileApp {...makeProps({ showAdd: true })} />);
+    fireEvent.click(screen.getByText("Sources"));
+    expect(screen.getByPlaceholderText("Source name").style.fontSize).toBe("16px");
+    expect(screen.getByPlaceholderText("RSS feed URL").style.fontSize).toBe("16px");
+  });
+
+  it("does not pad the clamped excerpt, which would reveal a sliced third line", () => {
+    render(<MobileApp {...makeProps()} />);
+    const excerpt = screen.getByText("Excerpt one");
+    expect(excerpt.style.overflow).toBe("hidden");
+    expect(excerpt.style.padding).toBe("");
+    expect(excerpt.style.paddingBottom).toBe("");
+  });
+
+  it("gives pills and card actions 44px targets", () => {
+    render(<MobileApp {...makeProps()} />);
+    const pill = screen.getByText("All").closest("button");
+    const ai = screen.getAllByText("✦ AI")[0].closest("button");
+    for (const el of [pill, screen.getByText("Dismissed").closest("button"), ai]) {
+      expect(heightOf(el)).toBeGreaterThanOrEqual(44);
     }
+  });
+
+  it("gives the reorder arrows 44px targets", () => {
+    render(<MobileApp {...makeProps()} />);
+    fireEvent.click(screen.getByText("Sources"));
+    for (const el of [...screen.getAllByLabelText("Move source up"), ...screen.getAllByLabelText("Move source down")]) {
+      expect(heightOf(el)).toBeGreaterThanOrEqual(44);
+      expect(parseInt(el.style.width, 10)).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
+
+// ── Icons and colour roles ────────────────────────────────────────────────────
+
+describe("MobileApp — icons and colour roles", () => {
+  const PURPLE = "rgb(167, 139, 250)";
+
+  it("uses purple for AI actions and summaries", () => {
+    render(<MobileApp {...makeProps({ summaries: { "tldr::a1": "Done." } })} />);
+    expect(screen.getByText("✦ AI").style.color).toBe(PURPLE);
+    expect(screen.getByText("▸ AI Summary").style.color).toBe(PURPLE);
+  });
+
+  it("shows thumbs that expose their pressed state", () => {
+    const prefs = { liked: [{ id: "tldr::a1" }], disliked: [{ id: "hn::a2" }] };
+    render(<MobileApp {...makeProps({ prefs })} />);
+    const liked = screen.getByLabelText("Remove like");
+    expect(liked).toHaveAttribute("aria-pressed", "true");
+    expect(liked.querySelector("[data-icon='thumb-up']")).toBeInTheDocument();
+    const notDisliked = screen.getByLabelText("Dislike");
+    expect(notDisliked).toHaveAttribute("aria-pressed", "false");
+    expect(notDisliked.querySelector("[data-icon='thumb-down']")).toBeInTheDocument();
+  });
+
+  it("marks the active tab", () => {
+    render(<MobileApp {...makeProps()} />);
+    expect(screen.getByText("Feed").closest("button")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Digest").closest("button")).not.toHaveAttribute("aria-current");
+  });
+});
+
+// ── Opening articles and the action sheet ─────────────────────────────────────
+
+describe("MobileApp — headline link", () => {
+  const link = () => screen.getByRole("link", { name: "Mobile Article One" });
+
+  it("opens the article from the headline, with no separate Read button", () => {
+    render(<MobileApp {...makeProps()} />);
+    expect(link()).toHaveAttribute("href", "https://example.com/m1");
+    expect(link()).toHaveAttribute("target", "_blank");
+    expect(screen.queryByText(/Read/)).not.toBeInTheDocument();
+  });
+
+  it("is at least 44px tall, even for a one-line headline", () => {
+    render(<MobileApp {...makeProps()} />);
+    expect(parseInt(link().style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+  });
+
+  it("does the same on digest cards", () => {
+    render(<MobileApp {...makeProps({ digest: [{ index: 1, reason: "Pick", article: ARTICLES[0] }] })} />);
+    fireEvent.click(screen.getByText("Digest"));
+    expect(link()).toHaveAttribute("href", "https://example.com/m1");
+    expect(screen.queryByText(/Read/)).not.toBeInTheDocument();
+  });
+
+  it("does not open the article when a swipe starts on the headline", () => {
+    render(<MobileApp {...makeProps()} />);
+    fireEvent.touchStart(link(), { touches: [{ clientX: 0, clientY: 0 }] });
+    fireEvent.touchMove(link(), { touches: [{ clientX: 60, clientY: 0 }] });
+    fireEvent.touchEnd(link());
+    expect(fireEvent.click(link())).toBe(false); // false = default prevented
+  });
+
+  it("still opens on a plain tap, including one after an abandoned swipe", () => {
+    render(<MobileApp {...makeProps()} />);
+    fireEvent.touchStart(link(), { touches: [{ clientX: 0, clientY: 0 }] });
+    fireEvent.touchMove(link(), { touches: [{ clientX: 60, clientY: 0 }] });
+    fireEvent.touchEnd(link());
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(fireEvent.click(link())).toBe(true);
+  });
+});
+
+describe("MobileApp — action sheet", () => {
+  it("dismisses from the sheet and closes it", () => {
+    const onDismiss = vi.fn();
+    render(<MobileApp {...makeProps({ onDismiss })} />);
+    fireEvent.click(screen.getAllByLabelText("More actions")[0]);
+    fireEvent.click(within(screen.getByRole("dialog")).getByText("Dismiss"));
+    expect(onDismiss).toHaveBeenCalledWith("tldr::a1");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("blocks the article's domain", () => {
+    const onBlock = vi.fn();
+    render(<MobileApp {...makeProps({ onBlock })} />);
+    fireEvent.click(screen.getAllByLabelText("More actions")[0]);
+    fireEvent.click(screen.getByText("Block example.com"));
+    expect(onBlock).toHaveBeenCalledWith("https://example.com/m1");
+  });
+
+  it("returns focus to the button that opened it", () => {
+    render(<MobileApp {...makeProps()} />);
+    const more = screen.getAllByLabelText("More actions")[0];
+    fireEvent.click(more);
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(more).toHaveFocus();
+  });
+
+  it("is not offered on dismissed cards", () => {
+    render(<MobileApp {...makeProps({ showDismissed: true, dismissed: new Set(["tldr::a1"]) })} />);
+    expect(screen.queryByLabelText("More actions")).not.toBeInTheDocument();
+  });
+});
+
+// ── Digest date and tab-aware refresh ─────────────────────────────────────────
+
+describe("MobileApp — digest date and refresh button", () => {
+  const DIGEST = [{ index: 1, reason: "Pick", article: ARTICLES[0] }];
+  const openDigest = (props) => {
+    render(<MobileApp {...makeProps({ digest: DIGEST, ...props })} />);
+    fireEvent.click(screen.getByText("Digest"));
+  };
+
+  it("shows when the digest was made, not today's date", () => {
+    vi.setSystemTime(new Date(2026, 11, 23, 9));
+    openDigest({ digestCreatedAt: new Date(2026, 11, 22, 18).getTime() });
+    expect(screen.getByText(/Dec 22/)).toBeInTheDocument();
+  });
+
+  it("refreshes feeds on Feed and Sources, and the digest on Digest", () => {
+    const onRefresh = vi.fn(), onRunDigest = vi.fn();
+    openDigest({ onRefresh, onRunDigest });
+    fireEvent.click(screen.getByLabelText("Regenerate digest"));
+    expect(onRunDigest).toHaveBeenCalledTimes(1);
+    expect(onRefresh).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Sources"));
+    fireEvent.click(screen.getByLabelText("Refresh feeds"));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the current picks on screen while regenerating, with the button disabled", () => {
+    openDigest({ digestLoading: true });
+    expect(screen.getByText("Pick")).toBeInTheDocument();
+    expect(screen.getByLabelText("Regenerate digest")).toBeDisabled();
+  });
+
+  it("says so when every pick has been dismissed", () => {
+    openDigest({ dismissed: new Set(["tldr::a1"]) });
+    expect(screen.getByText(/finished this digest/i)).toBeInTheDocument();
+  });
+});
+
+describe("MobileApp — new stories arriving while reading", () => {
+  const NEW = { ...ARTICLES[0], id: "tldr::new", title: "Brand New", link: "https://example.com/new", pubDate: new Date(Date.now() + 1000).toISOString() };
+  const feed = () => screen.getByTestId("feed-scroll");
+  const scrollTo = (top) => { feed().scrollTop = top; fireEvent.scroll(feed()); };
+
+  // jsdom has no layout: give every card a height of 200px.
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      const cards = [...document.querySelectorAll("[data-article-id]")];
+      const i = cards.indexOf(this);
+      const top = i < 0 ? 0 : i * 200 - feed().scrollTop;
+      return { top, bottom: top + 200 };
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("keeps the card you are reading in place", () => {
+    const { rerender } = render(<MobileApp {...makeProps()} />);
+    scrollTo(250);
+    rerender(<MobileApp {...makeProps({ articles: [NEW, ...ARTICLES] })} />);
+    expect(feed().scrollTop).toBe(450);
+  });
+
+  it("keeps it in place when they arrive on another tab", () => {
+    const { rerender } = render(<MobileApp {...makeProps()} />);
+    scrollTo(250);
+    fireEvent.click(screen.getByText("Sources"));
+    rerender(<MobileApp {...makeProps({ articles: [NEW, ...ARTICLES] })} />);
+    fireEvent.click(screen.getByText("Feed"));
+    expect(feed().scrollTop).toBe(450);
+  });
+
+  it("shows them if you are at the top", () => {
+    const { rerender } = render(<MobileApp {...makeProps()} />);
+    rerender(<MobileApp {...makeProps({ articles: [NEW, ...ARTICLES] })} />);
+    expect(feed().scrollTop).toBe(0);
   });
 });

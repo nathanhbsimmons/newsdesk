@@ -2,7 +2,11 @@
 // Mobile layout for NewsDesk — renders at ≤ 768 px viewport width.
 // All state + handlers are passed in as props from the parent NewsDesk component.
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { ago, getDomain, buildObsidianClipUrl } from "./utils.js";
+import { useVisibleArticles } from "./useVisibleArticles.js";
+import { MC, TYPE } from "./mobileTheme.js";
+import { NoticeBar, ActionSheet } from "./MobileOverlays.jsx";
 
 function LoadingDots() {
   const [step, setStep] = useState(0);
@@ -18,35 +22,18 @@ function LoadingDots() {
     </span>
   );
 }
-import { ago, buildObsidianClipUrl } from "./utils.js";
-import { useVisibleArticles } from "./useVisibleArticles.js";
-
-// ── Design tokens (mirrors desktop C object) ────────────────────────────────
-const MC = {
-  bg:     "#0b0d12",
-  surf:   "#12151c",
-  border: "#1e2230",
-  accent: "#e8874b",
-  muted:  "#4a5268",
-  text:   "#c8cdd8",
-  bright: "#eef0f5",
-  red:    "#e05252",
-  purple: "#a78bfa",
-  green:  "#4ade80",
-  obsidian: "#9b6dff",
-};
 
 // ── Shared style objects ────────────────────────────────────────────────────
 const mInput = {
   width: "100%", background: "#0b0d12", border: "1px solid #1e2230",
   color: "#c8cdd8", fontFamily: "'Noto Sans Nabataean', sans-serif",
-  fontSize: 14, padding: "11px 13px", borderRadius: 9, outline: "none",
+  fontSize: TYPE.input, padding: "11px 13px", borderRadius: 9, outline: "none",
   boxSizing: "border-box",
 };
 const mBtn = {
   width: "100%", background: "none", border: "1px solid #1e2230",
-  color: "#4a5268", fontFamily: "'Noto Sans Nabataean', sans-serif",
-  fontSize: 13, padding: "12px 16px", borderRadius: 9, cursor: "pointer",
+  color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif",
+  fontSize: TYPE.body, minHeight: 44, padding: "10px 16px", borderRadius: 9, cursor: "pointer",
   textAlign: "center", boxSizing: "border-box",
 };
 const iconBtn = {
@@ -54,37 +41,20 @@ const iconBtn = {
   background: "transparent", border: "1px solid transparent",
   borderRadius: 9, cursor: "pointer", flexShrink: 0,
 };
-const rowBtn = {
-  display: "flex", alignItems: "center", justifyContent: "center",
-  height: 33, padding: "0 11px", background: "transparent",
-  border: "1px solid #1e2230", borderRadius: 7, cursor: "pointer",
-  fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: 12,
-  gap: 4, whiteSpace: "nowrap", flexShrink: 0,
-};
 
-// ── Signal bar SVG icons ────────────────────────────────────────────────────
-function SignalFull({ color }) {
+// ── Thumb icons (outline, filled when active) ───────────────────────────────
+function ThumbIcon({ down = false, color, filled }) {
   return (
-    <svg width="16" height="13" viewBox="0 0 16 13" fill={color} style={{ display: "block" }}>
-      <rect x="0"    y="9" width="3"   height="4"  rx="0.5" />
-      <rect x="4.5"  y="6" width="3"   height="7"  rx="0.5" />
-      <rect x="9"    y="3" width="3"   height="10" rx="0.5" />
-      <rect x="13.5" y="0" width="2.5" height="13" rx="0.5" />
-    </svg>
-  );
-}
-function SignalLow({ color }) {
-  return (
-    <svg width="16" height="13" viewBox="0 0 16 13" style={{ display: "block" }}>
-      <rect x="0"    y="9" width="3"   height="4"  rx="0.5" fill={color} />
-      <rect x="4.5"  y="6" width="3"   height="7"  rx="0.5" fill={color} opacity="0.2" />
-      <rect x="9"    y="3" width="3"   height="10" rx="0.5" fill={color} opacity="0.2" />
-      <rect x="13.5" y="0" width="2.5" height="13" rx="0.5" fill={color} opacity="0.2" />
+    <svg data-icon={down ? "thumb-down" : "thumb-up"} width="18" height="18" viewBox="0 0 24 24"
+      fill={filled ? color : "none"} fillOpacity={0.25} stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+      style={{ display: "block", transform: down ? "rotate(180deg)" : "none" }}>
+      <path d="M7 10v12" />
+      <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
     </svg>
   );
 }
 
-// ── Like / dislike signal buttons ───────────────────────────────────────────
+// ── Like / dislike buttons ──────────────────────────────────────────────────
 function MobileSignal({ isLiked, isDisliked, onLike, onDislike, onUnlike, onUndislike }) {
   const likeCol    = isLiked    ? MC.green : MC.muted;
   const dislikeCol = isDisliked ? MC.red   : MC.muted;
@@ -93,29 +63,34 @@ function MobileSignal({ isLiked, isDisliked, onLike, onDislike, onUnlike, onUndi
       <button
         onClick={isLiked ? onUnlike : onLike}
         aria-label={isLiked ? "Remove like" : "Like"}
+        aria-pressed={!!isLiked}
         style={{
           ...iconBtn, width: 44, height: 44,
           borderColor: isLiked ? "rgba(74,222,128,0.3)"  : "transparent",
           background:  isLiked ? "rgba(74,222,128,0.08)" : "transparent",
         }}>
-        <SignalFull color={likeCol} />
+        <ThumbIcon color={likeCol} filled={isLiked} />
       </button>
       <button
         onClick={isDisliked ? onUndislike : onDislike}
         aria-label={isDisliked ? "Remove dislike" : "Dislike"}
+        aria-pressed={!!isDisliked}
         style={{
           ...iconBtn, width: 44, height: 44,
-          borderColor: isDisliked ? "rgba(224,82,82,0.3)"  : "transparent",
-          background:  isDisliked ? "rgba(224,82,82,0.08)" : "transparent",
+          borderColor: isDisliked ? "rgba(240,106,106,0.3)"  : "transparent",
+          background:  isDisliked ? "rgba(240,106,106,0.08)" : "transparent",
         }}>
-        <SignalLow color={dislikeCol} />
+        <ThumbIcon down color={dislikeCol} filled={isDisliked} />
       </button>
     </div>
   );
 }
 
 // ── Top app bar ─────────────────────────────────────────────────────────────
-function MobileTopBar({ tab, unreadCount, fetching, onRefresh, activeSrc, showDismissed, onShuffle }) {
+function MobileTopBar({ tab, unreadCount, fetching, onRefresh, digestLoading, onRegenerate,
+                        activeSrc, showDismissed, onShuffle }) {
+  const onDigest = tab === "digest";
+  const busy = onDigest ? digestLoading : fetching;
   return (
     <div style={{
       height: "calc(56px + env(safe-area-inset-top, 0px) + 10px)",
@@ -137,7 +112,7 @@ function MobileTopBar({ tab, unreadCount, fetching, onRefresh, activeSrc, showDi
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         {tab === "feed" && (
           <span style={{
-            fontSize: 11, color: MC.accent, padding: "3px 10px",
+            fontSize: TYPE.meta, color: MC.accent, padding: "3px 10px",
             background: "rgba(232,135,75,0.1)", border: "1px solid rgba(232,135,75,0.25)",
             borderRadius: 20, fontFamily: "'Noto Sans Nabataean', sans-serif",
           }}>
@@ -146,7 +121,7 @@ function MobileTopBar({ tab, unreadCount, fetching, onRefresh, activeSrc, showDi
         )}
         {tab === "digest" && (
           <span style={{
-            fontSize: 11, color: MC.purple, padding: "3px 10px",
+            fontSize: TYPE.meta, color: MC.purple, padding: "3px 10px",
             background: "rgba(167,139,250,0.1)", border: "1px solid rgba(167,139,250,0.25)",
             borderRadius: 20, fontFamily: "'Noto Sans Nabataean', sans-serif",
           }}>
@@ -162,14 +137,14 @@ function MobileTopBar({ tab, unreadCount, fetching, onRefresh, activeSrc, showDi
           </button>
         )}
         <button
-          onClick={onRefresh}
-          aria-label="Refresh feeds"
+          onClick={onDigest ? onRegenerate : onRefresh}
+          disabled={onDigest && digestLoading}
+          aria-label={onDigest ? "Regenerate digest" : "Refresh feeds"}
           style={{
-            ...iconBtn, width: 44, height: 44, fontSize: 17, fontFamily: "inherit",
-            border: `1px solid ${fetching ? "rgba(232,135,75,0.3)" : MC.border}`,
-            color: fetching ? MC.accent : MC.muted,
+            ...iconBtn, width: 44, height: 44, fontSize: 20, fontFamily: "inherit",
+            color: !busy ? MC.muted : onDigest ? MC.purple : MC.accent,
           }}>
-          <span style={{ display: "inline-block", animation: fetching ? "spin 0.8s linear infinite" : "none" }}>↻</span>
+          <span style={{ display: "inline-block", animation: busy ? "spin 0.8s linear infinite" : "none" }}>↻</span>
         </button>
       </div>
     </div>
@@ -177,91 +152,97 @@ function MobileTopBar({ tab, unreadCount, fetching, onRefresh, activeSrc, showDi
 }
 
 // ── Source filter pills (horizontal scroll) ─────────────────────────────────
+// A 30px capsule centred in a 44px tap target.
+function Pill({ active, color, onClick, children }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={active}
+      style={{
+        height: 44, minWidth: 44, padding: "0 3px", flexShrink: 0,
+        display: "flex", alignItems: "center", justifyContent: "center",
+        background: "transparent", border: "none", cursor: "pointer",
+      }}>
+      <span style={{
+        height: 30, padding: "0 12px", borderRadius: 15, whiteSpace: "nowrap",
+        display: "flex", alignItems: "center", gap: 5,
+        fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: TYPE.meta,
+        border: "1px solid",
+        background:  active ? `${color}1a` : "transparent",
+        borderColor: active ? `${color}55` : MC.border,
+        color:       active ? color : MC.muted,
+      }}>
+        {children}
+      </span>
+    </button>
+  );
+}
+
 function MobileSourcePills({ sources, activeSrc, showDismissed, countFor, onSelect }) {
   const allSrcs = [{ id: null, name: "All", color: MC.accent }, ...sources];
   return (
     <div style={{
       height: 48, flexShrink: 0,
       display: "flex", alignItems: "center",
-      overflowX: "auto", gap: 6, padding: "0 14px",
+      overflowX: "auto", padding: "0 11px",
       background: MC.surf, borderBottom: `1px solid ${MC.border}`,
       scrollbarWidth: "none", msOverflowStyle: "none",
       WebkitOverflowScrolling: "touch",
     }}>
       {allSrcs.map(src => {
-        const isActive = src.id === null ? (!activeSrc && !showDismissed) : activeSrc === src.id;
-        const count    = countFor(src.id);
+        const count = countFor(src.id);
         return (
-          <button
+          <Pill
             key={src.id ?? "__all"}
-            onClick={() => onSelect(src.id)}
-            style={{
-              height: 28, padding: "0 12px", borderRadius: 14,
-              flexShrink: 0, cursor: "pointer", whiteSpace: "nowrap",
-              fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: 11,
-              display: "flex", alignItems: "center", gap: 5,
-              border: "1px solid",
-              background: isActive ? `${src.color}1a`  : "transparent",
-              borderColor: isActive ? `${src.color}55` : MC.border,
-              color: isActive ? src.color : MC.muted,
-            }}>
-            {src.name}
-            {count > 0 && <span style={{ fontSize: 10, opacity: 0.7 }}>{count}</span>}
-          </button>
+            active={src.id === null ? (!activeSrc && !showDismissed) : activeSrc === src.id}
+            color={src.color}
+            onClick={() => onSelect(src.id)}>
+            <span>{src.name}</span>
+            {count > 0 && <span>{count}</span>}
+          </Pill>
         );
       })}
-      {/* Dismissed pill */}
-      <button
-        onClick={() => onSelect("__dismissed")}
-        style={{
-          height: 28, padding: "0 12px", borderRadius: 14,
-          flexShrink: 0, cursor: "pointer", whiteSpace: "nowrap",
-          fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: 11,
-          display: "flex", alignItems: "center",
-          border: "1px solid",
-          background: showDismissed ? "rgba(74,82,104,0.15)"  : "transparent",
-          borderColor: showDismissed ? "rgba(74,82,104,0.45)" : MC.border,
-          color: showDismissed ? MC.text : MC.muted,
-        }}>
+      <Pill active={showDismissed} color={MC.text} onClick={() => onSelect("__dismissed")}>
         Dismissed
-      </button>
+      </Pill>
     </div>
   );
 }
 
 // ── Shared card action strip ────────────────────────────────────────────────
-function CardActions({ article, isDismissed, summary, isSummarizing, summaryError, isLiked, isDisliked,
-                       onSummarize, onUndismiss, onLike, onDislike, onUnlike, onUndislike }) {
+function CardActions({ isDismissed, summary, isSummarizing, summaryError, isLiked, isDisliked,
+                       onSummarize, onUndismiss, onMore, onLike, onDislike, onUnlike, onUndislike }) {
   return (
     <>
     {summaryError && (
-      <div role="alert" style={{ padding: "0 16px 6px", fontSize: 12, color: MC.red, lineHeight: 1.5, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+      <div role="alert" style={{ padding: "0 16px 6px", fontSize: TYPE.meta, color: MC.red, lineHeight: 1.5, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
         {summaryError}
       </div>
     )}
-    <div style={{ display: "flex", alignItems: "center", padding: "4px 12px 10px", gap: 4 }}>
-      <a
-        href={article.link} target="_blank" rel="noreferrer"
-        style={{ ...rowBtn, color: MC.text, textDecoration: "none", borderColor: MC.border }}>
-        ↗ Read
-      </a>
+    <div style={{ display: "flex", alignItems: "center", padding: "0 4px 6px 13px" }}>
       {!summary && (
+        // A 32px capsule centred in a 44px tap target.
         <button
           onClick={onSummarize}
           disabled={isSummarizing}
           style={{
-            ...rowBtn, color: MC.accent,
-            borderColor: "rgba(232,135,75,0.3)",
-            background: "transparent",
-            opacity: isSummarizing ? 0.65 : 1,
+            height: 44, minWidth: 44, padding: "0 3px", flexShrink: 0,
+            display: "flex", alignItems: "center",
+            background: "transparent", border: "none",
             cursor: isSummarizing ? "default" : "pointer",
           }}>
-          {isSummarizing ? <LoadingDots /> : summaryError ? "⚠ Retry" : "✦ AI"}
+          <span style={{
+            display: "flex", alignItems: "center", height: 32, padding: "0 13px", borderRadius: 16,
+            border: "1px solid rgba(167,139,250,0.4)", color: MC.purple, whiteSpace: "nowrap",
+            fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: TYPE.meta,
+          }}>
+            {isSummarizing ? <LoadingDots /> : summaryError ? "⚠ Retry" : "✦ AI"}
+          </span>
         </button>
       )}
       {isDismissed && (
         <button onClick={onUndismiss} aria-label="Restore article"
-          style={{ ...iconBtn, width: 44, height: 44, color: MC.muted, fontSize: 15, fontFamily: "inherit" }}>
+          style={{ ...iconBtn, width: 44, height: 44, color: MC.muted, fontSize: TYPE.title, fontFamily: "inherit" }}>
           ↩
         </button>
       )}
@@ -271,22 +252,59 @@ function CardActions({ article, isDismissed, summary, isSummarizing, summaryErro
         onLike={onLike} onDislike={onDislike}
         onUnlike={onUnlike} onUndislike={onUndislike}
       />
+      {!isDismissed && (
+        <button
+          onClick={e => onMore(e.currentTarget)}
+          aria-label="More actions"
+          aria-haspopup="dialog"
+          style={{ ...iconBtn, width: 44, height: 44 }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" stroke={MC.muted} strokeWidth="3.5" strokeLinecap="round" style={{ display: "block" }}>
+            <path d="M5 12h.01M12 12h.01M19 12h.01" />
+          </svg>
+        </button>
+      )}
     </div>
     </>
+  );
+}
+
+// ── AI summary panel (collapsible) ──────────────────────────────────────────
+function AiSummary({ text }) {
+  const [open, setOpen] = useState(true);
+  const font = "'Noto Sans Nabataean', sans-serif";
+  return (
+    <div style={{ margin: "0 16px 10px", padding: "0 12px", background: "rgba(167,139,250,0.06)", border: "1px solid rgba(167,139,250,0.2)", borderRadius: 7 }}>
+      <button
+        onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
+        style={{
+          display: "flex", alignItems: "center", justifyContent: "space-between",
+          width: "100%", height: 44, padding: 0, background: "transparent", border: "none", cursor: "pointer",
+        }}>
+        <span style={{ fontSize: TYPE.label, color: MC.purple, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: font }}>▸ AI Summary</span>
+        <span style={{ fontSize: TYPE.label, color: MC.muted, fontFamily: font }}>{open ? "Hide ▲" : "Show ▼"}</span>
+      </button>
+      {open && (
+        <div style={{ paddingBottom: 12, fontSize: TYPE.body, color: MC.text, lineHeight: 1.5, fontFamily: font }}>{text}</div>
+      )}
+    </div>
   );
 }
 
 // ── Swipe-right-to-dismiss wrapper ──────────────────────────────────────────
 const SWIPE_DISMISS_THRESHOLD = 90;
 const SWIPE_CLIP_THRESHOLD = 90;
+const CLICK_AFTER_DRAG_MS = 500;
 
-function SwipeableCard({ onDismiss, onSwipeLeft, disabled, children }) {
+function SwipeableCard({ articleId, onDismiss, onSwipeLeft, disabled, children }) {
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const start = useRef({ x: 0, y: 0 });
   const axis = useRef(null);
+  const draggedAt = useRef(0);
 
   const onTouchStart = (e) => {
+    draggedAt.current = 0;
     if (disabled) return;
     const t = e.touches[0];
     start.current = { x: t.clientX, y: t.clientY };
@@ -303,25 +321,34 @@ function SwipeableCard({ onDismiss, onSwipeLeft, disabled, children }) {
       axis.current = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
     }
     if (axis.current === "x") {
-      if (e.cancelable) e.preventDefault();
       setDragX(Math.max(-140, Math.min(140, dx)));
     }
   };
-  const onTouchEnd = () => {
-    if (disabled) return;
+  const reset = () => {
+    if (axis.current === "x") draggedAt.current = Date.now();
     setDragging(false);
-    if (dragX > SWIPE_DISMISS_THRESHOLD) onDismiss();
-    else if (dragX < -SWIPE_CLIP_THRESHOLD && onSwipeLeft) onSwipeLeft();
     setDragX(0);
     axis.current = null;
   };
+  const onTouchEnd = () => {
+    if (disabled) return;
+    if (dragX > SWIPE_DISMISS_THRESHOLD) onDismiss();
+    else if (dragX < -SWIPE_CLIP_THRESHOLD && onSwipeLeft) onSwipeLeft();
+    reset();
+  };
+  // A swipe that starts on the headline must not also open the article.
+  const onClickCapture = (e) => {
+    if (Date.now() - draggedAt.current > CLICK_AFTER_DRAG_MS) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
 
   return (
-    <div style={{ position: "relative", overflow: "hidden" }}>
+    <div data-article-id={articleId} style={{ position: "relative", overflow: "hidden" }}>
       <div style={{
         position: "absolute", inset: 0, display: "flex", alignItems: "center",
-        padding: "0 18px", background: "rgba(224,82,82,0.14)", color: MC.red,
-        fontSize: 12, fontFamily: "'Noto Sans Nabataean', sans-serif",
+        padding: "0 18px", background: "rgba(240,106,106,0.14)", color: MC.red,
+        fontSize: TYPE.meta, fontFamily: "'Noto Sans Nabataean', sans-serif",
         opacity: dragX > 12 ? Math.min(1, dragX / SWIPE_DISMISS_THRESHOLD) : 0,
       }}>
         ✕ Dismiss
@@ -329,7 +356,7 @@ function SwipeableCard({ onDismiss, onSwipeLeft, disabled, children }) {
       <div style={{
         position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "flex-end",
         padding: "0 18px", background: "rgba(155,109,255,0.14)", color: MC.obsidian,
-        fontSize: 12, fontFamily: "'Noto Sans Nabataean', sans-serif",
+        fontSize: TYPE.meta, fontFamily: "'Noto Sans Nabataean', sans-serif",
         opacity: dragX < -12 ? Math.min(1, -dragX / SWIPE_CLIP_THRESHOLD) : 0,
       }}>
         📤 Clip to Obsidian
@@ -338,8 +365,11 @@ function SwipeableCard({ onDismiss, onSwipeLeft, disabled, children }) {
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
+        onTouchCancel={reset}
+        onClickCapture={onClickCapture}
         style={{
           position: "relative",
+          touchAction: "pan-y", // the browser scrolls vertically; sideways drags are ours
           transform: `translateX(${dragX}px)`,
           transition: dragging ? "none" : "transform 0.2s ease",
         }}>
@@ -349,80 +379,91 @@ function SwipeableCard({ onDismiss, onSwipeLeft, disabled, children }) {
   );
 }
 
+// ── Shared card header and headline ─────────────────────────────────────────
+function CardHeader({ article, rank, isExpanded, onToggle }) {
+  const font = "'Noto Sans Nabataean', sans-serif";
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, height: 44, padding: "0 4px 0 16px" }}>
+      {rank && <span style={{ fontSize: 14, fontWeight: 700, color: MC.purple, minWidth: 24, fontFamily: font }}>#{rank}</span>}
+      <span style={{
+        fontSize: TYPE.label, padding: "2px 7px", borderRadius: 3,
+        letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 500,
+        color: article.sourceColor,
+        background: `${article.sourceColor}18`,
+        border: `1px solid ${article.sourceColor}30`,
+        fontFamily: font,
+      }}>
+        {article.sourceName}
+      </span>
+      <span style={{ fontSize: TYPE.meta, color: MC.muted, fontFamily: font }}>{ago(article.pubDate)}</span>
+      <button
+        onClick={onToggle}
+        aria-label={isExpanded ? "Collapse" : "Expand"}
+        aria-expanded={isExpanded}
+        style={{ ...iconBtn, width: 44, height: 44, marginLeft: "auto" }}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={MC.muted} strokeWidth="2"
+          strokeLinecap="round" strokeLinejoin="round"
+          style={{ display: "block", transform: isExpanded ? "rotate(180deg)" : "none" }}>
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+function Headline({ article, isDismissed, clamp }) {
+  return (
+    <a
+      href={article.link} target="_blank" rel="noreferrer"
+      style={{ display: "block", minHeight: 44, padding: "0 16px 8px", textDecoration: "none" }}>
+      <span style={{
+        fontFamily: "'Bitter', Georgia, serif",
+        fontSize: TYPE.title, lineHeight: 1.4, fontWeight: 600,
+        color: isDismissed ? MC.muted : MC.bright,
+        textDecoration: isDismissed ? "line-through" : "none",
+        display: clamp ? "-webkit-box" : "block",
+        WebkitLineClamp: clamp ? 3 : "unset",
+        WebkitBoxOrient: "vertical", overflow: clamp ? "hidden" : "visible",
+      }}>
+        {article.title}
+      </span>
+    </a>
+  );
+}
+
 // ── Feed article card ────────────────────────────────────────────────────────
 function MobileFeedCard({ article, isDismissed, isExpanded, summary, isSummarizing, summaryError,
                           isLiked, isDisliked, onToggle, onSummarize,
-                          onDismiss, onUndismiss, onSwipeLeft, onLike, onDislike, onUnlike, onUndislike }) {
-  const [summaryOpen, setSummaryOpen] = useState(true);
+                          onDismiss, onUndismiss, onSwipeLeft, onMore, onLike, onDislike, onUnlike, onUndislike }) {
   return (
-    <SwipeableCard onDismiss={onDismiss} onSwipeLeft={onSwipeLeft} disabled={isDismissed}>
-      <div style={{ background: MC.surf, borderBottom: `1px solid ${MC.border}`, opacity: isDismissed ? 0.55 : 1 }}>
-        {/* Tap header */}
-        <div onClick={onToggle} style={{ padding: "14px 16px 10px", cursor: "pointer", userSelect: "none" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-            <span style={{
-              fontSize: 9, padding: "2px 7px", borderRadius: 3,
-              letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 500,
-              color: article.sourceColor,
-              background: `${article.sourceColor}18`,
-              border: `1px solid ${article.sourceColor}30`,
-              flexShrink: 0, fontFamily: "'Noto Sans Nabataean', sans-serif",
-            }}>
-              {article.sourceName}
-            </span>
-            <span style={{ fontSize: 11, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
-              {ago(article.pubDate)}
-            </span>
-            <span style={{ marginLeft: "auto", fontSize: 11, color: MC.muted }}>
-              {isExpanded ? "▲" : "▼"}
-            </span>
-          </div>
-          <div style={{
-            fontFamily: "'Bitter', Georgia, serif",
-            fontSize: 16, lineHeight: 1.42, fontWeight: 600,
-            color: isDismissed ? MC.muted : MC.bright,
-            textDecoration: isDismissed ? "line-through" : "none",
-            display: "-webkit-box", WebkitLineClamp: isExpanded ? "unset" : 3,
-            WebkitBoxOrient: "vertical", overflow: isExpanded ? "visible" : "hidden",
-          }}>
-            {article.title}
-          </div>
-        </div>
+    <SwipeableCard articleId={article.id} onDismiss={onDismiss} onSwipeLeft={onSwipeLeft} disabled={isDismissed}>
+      <div style={{ background: MC.surf, borderBottom: `1px solid ${MC.border}` }}>
+        <CardHeader article={article} isExpanded={isExpanded} onToggle={onToggle} />
+        <Headline article={article} isDismissed={isDismissed} clamp={!isExpanded} />
 
         {/* Excerpt (also expands/collapses the card) */}
         {article.excerpt && (
-          <div onClick={onToggle} style={{
-            padding: "0 16px 10px", cursor: "pointer", userSelect: "none",
-            fontSize: 12, color: "#5d6680", lineHeight: 1.75,
-            fontFamily: "'Noto Sans Nabataean', sans-serif",
-            display: isExpanded ? "block" : "-webkit-box",
-            WebkitLineClamp: isExpanded ? "unset" : 2,
-            WebkitBoxOrient: "vertical", overflow: isExpanded ? "visible" : "hidden",
-          }}>
-            {article.excerpt}
+          // Padding sits outside the clamp: inside it, a sliced third line shows through.
+          <div onClick={onToggle} style={{ padding: "0 16px 6px", cursor: "pointer", userSelect: "none" }}>
+            <div style={{
+              fontSize: TYPE.body, color: MC.excerpt, lineHeight: 1.5,
+              fontFamily: "'Noto Sans Nabataean', sans-serif",
+              display: isExpanded ? "block" : "-webkit-box",
+              WebkitLineClamp: isExpanded ? "unset" : 2,
+              WebkitBoxOrient: "vertical", overflow: isExpanded ? "visible" : "hidden",
+            }}>
+              {article.excerpt}
+            </div>
           </div>
         )}
 
-        {/* AI summary (collapsible) */}
-        {summary && (
-          <div style={{ margin: "0 16px 10px", padding: "10px 12px", background: "rgba(232,135,75,0.06)", border: "1px solid rgba(232,135,75,0.18)", borderRadius: 7 }}>
-            <div
-              onClick={() => setSummaryOpen(o => !o)}
-              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", userSelect: "none", marginBottom: summaryOpen ? 4 : 0 }}>
-              <span style={{ fontSize: 9, color: MC.accent, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: "'Noto Sans Nabataean', sans-serif" }}>▸ AI Summary</span>
-              <span style={{ fontSize: 10, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summaryOpen ? "Hide ▲" : "Show ▼"}</span>
-            </div>
-            {summaryOpen && (
-              <div style={{ fontSize: 12, color: MC.text, lineHeight: 1.7, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summary}</div>
-            )}
-          </div>
-        )}
+        {summary && <AiSummary text={summary} />}
 
         <CardActions
-          article={article} isDismissed={isDismissed}
+          isDismissed={isDismissed}
           summary={summary} isSummarizing={isSummarizing} summaryError={summaryError}
           isLiked={isLiked} isDisliked={isDisliked}
-          onSummarize={onSummarize} onUndismiss={onUndismiss}
+          onSummarize={onSummarize} onUndismiss={onUndismiss} onMore={onMore}
           onLike={onLike} onDislike={onDislike} onUnlike={onUnlike} onUndislike={onUndislike}
         />
       </div>
@@ -433,57 +474,27 @@ function MobileFeedCard({ article, isDismissed, isExpanded, summary, isSummarizi
 // ── Digest article card ──────────────────────────────────────────────────────
 function MobileDigestCard({ rank, pick, isExpanded, summary, isSummarizing, summaryError,
                             isLiked, isDisliked, onToggle, onSummarize,
-                            onDismiss, onSwipeLeft, onLike, onDislike, onUnlike, onUndislike }) {
+                            onDismiss, onSwipeLeft, onMore, onLike, onDislike, onUnlike, onUndislike }) {
   const { article, reason } = pick;
-  const [summaryOpen, setSummaryOpen] = useState(true);
   return (
-    <SwipeableCard onDismiss={onDismiss} onSwipeLeft={onSwipeLeft}>
+    <SwipeableCard articleId={article.id} onDismiss={onDismiss} onSwipeLeft={onSwipeLeft}>
       <div style={{ background: MC.surf, borderBottom: `1px solid ${MC.border}` }}>
-        <div onClick={onToggle} style={{ padding: "14px 16px 10px", cursor: "pointer", userSelect: "none" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-            <span style={{ fontSize: 14, fontWeight: 700, color: MC.purple, minWidth: 24, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>#{rank}</span>
-            <span style={{
-              fontSize: 9, padding: "2px 7px", borderRadius: 3, letterSpacing: "0.08em",
-              textTransform: "uppercase", fontWeight: 500,
-              color: article.sourceColor, background: `${article.sourceColor}18`,
-              border: `1px solid ${article.sourceColor}30`,
-              fontFamily: "'Noto Sans Nabataean', sans-serif",
-            }}>
-              {article.sourceName}
-            </span>
-            <span style={{ fontSize: 11, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{ago(article.pubDate)}</span>
-            <span style={{ marginLeft: "auto", fontSize: 11, color: MC.muted }}>{isExpanded ? "▲" : "▼"}</span>
-          </div>
-          <div style={{ fontFamily: "'Bitter', Georgia, serif", fontSize: 16, lineHeight: 1.42, fontWeight: 600, color: MC.bright, marginBottom: 6 }}>
-            {article.title}
-          </div>
-          <div style={{ fontSize: 12, color: MC.purple, lineHeight: 1.55, fontStyle: "italic", fontFamily: "'Bitter', Georgia, serif" }}>
-            {reason}
-          </div>
+        <CardHeader article={article} rank={rank} isExpanded={isExpanded} onToggle={onToggle} />
+        <Headline article={article} />
+        <div onClick={onToggle} style={{ padding: "0 16px 8px", cursor: "pointer", userSelect: "none", fontSize: TYPE.body, color: MC.purple, lineHeight: 1.5, fontStyle: "italic", fontFamily: "'Bitter', Georgia, serif" }}>
+          {reason}
         </div>
         {isExpanded && article.excerpt && (
-          <div onClick={onToggle} style={{ padding: "0 16px 10px", cursor: "pointer", userSelect: "none", fontSize: 12, color: "#5d6680", lineHeight: 1.75, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+          <div onClick={onToggle} style={{ padding: "0 16px 10px", cursor: "pointer", userSelect: "none", fontSize: TYPE.body, color: MC.excerpt, lineHeight: 1.5, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
             {article.excerpt}
           </div>
         )}
-        {summary && (
-          <div style={{ margin: "0 16px 10px", padding: "10px 12px", background: "rgba(232,135,75,0.06)", border: "1px solid rgba(232,135,75,0.18)", borderRadius: 7 }}>
-            <div
-              onClick={() => setSummaryOpen(o => !o)}
-              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", userSelect: "none", marginBottom: summaryOpen ? 4 : 0 }}>
-              <span style={{ fontSize: 9, color: MC.accent, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: "'Noto Sans Nabataean', sans-serif" }}>▸ AI Summary</span>
-              <span style={{ fontSize: 10, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summaryOpen ? "Hide ▲" : "Show ▼"}</span>
-            </div>
-            {summaryOpen && (
-              <div style={{ fontSize: 12, color: MC.text, lineHeight: 1.7, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summary}</div>
-            )}
-          </div>
-        )}
+        {summary && <AiSummary text={summary} />}
         <CardActions
-          article={article} isDismissed={false}
+          isDismissed={false}
           summary={summary} isSummarizing={isSummarizing} summaryError={summaryError}
           isLiked={isLiked} isDisliked={isDisliked}
-          onSummarize={onSummarize} onUndismiss={() => {}}
+          onSummarize={onSummarize} onMore={onMore}
           onLike={onLike} onDislike={onDislike} onUnlike={onUnlike} onUndislike={onUndislike}
         />
       </div>
@@ -492,47 +503,48 @@ function MobileDigestCard({ rank, pick, isExpanded, summary, isSummarizing, summ
 }
 
 // ── Digest tab ───────────────────────────────────────────────────────────────
-function MobileDigestView({ digest, loading, dismissed, summaries, summarizing, summaryErrors, expandedId,
-                            likedIds, dislikedIds, onToggle, onSummarize, onDismiss, onSwipeLeft,
-                            onLike, onDislike, onUnlike, onUndislike, onRegenerate }) {
-  if (loading) {
+function MobileDigestView({ digest, createdAt, loading, dismissed, blocked, summaries, summarizing, summaryErrors, expandedId,
+                            likedIds, dislikedIds, onToggle, onSummarize, onDismiss, onSwipeLeft, onMore,
+                            onLike, onDislike, onUnlike, onUndislike }) {
+  if (loading && !digest?.length) {
     return (
       <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12 }}>
         <span style={{ width: 18, height: 18, borderRadius: "50%", border: "2px solid #1e2230", borderTopColor: MC.purple, display: "inline-block", animation: "spin 0.7s linear infinite" }} />
-        <span style={{ fontSize: 12, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>asking Claude to pick the best stories…</span>
+        <span style={{ fontSize: TYPE.meta, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>asking Claude to pick the best stories…</span>
       </div>
     );
   }
   if (!digest) {
     return (
       <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <span style={{ fontSize: 12, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>No digest yet.</span>
+        <span style={{ fontSize: TYPE.meta, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>No digest yet.</span>
       </div>
     );
   }
   if (digest.length === 0) {
     return (
       <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 32px", textAlign: "center" }}>
-        <span style={{ fontSize: 12, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>Could not generate digest. Refresh feeds first.</span>
+        <span style={{ fontSize: TYPE.meta, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>Could not generate digest. Refresh feeds first.</span>
       </div>
     );
   }
-  const visible = digest.filter(p => !dismissed.has(p.article.id));
+  const visible = digest.filter(p => !dismissed.has(p.article.id) && !blocked.has(getDomain(p.article.link)));
   return (
     <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
       {/* Header banner */}
       <div style={{ margin: "12px 14px 4px", padding: "12px 14px", background: "rgba(167,139,250,0.06)", border: "1px solid rgba(167,139,250,0.2)", borderRadius: 10 }}>
-        <div style={{ fontSize: 9, color: MC.purple, letterSpacing: "0.18em", textTransform: "uppercase", marginBottom: 4, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
-          ▸ AI-curated · {new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+        <div style={{ fontSize: TYPE.label, color: MC.purple, letterSpacing: "0.18em", textTransform: "uppercase", marginBottom: 4, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+          ▸ AI-curated · {new Date(createdAt ?? Date.now()).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
         </div>
-        <div style={{ fontSize: 11, color: MC.muted, lineHeight: 1.6, marginBottom: 10, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+        <div style={{ fontSize: TYPE.meta, color: MC.muted, lineHeight: 1.6, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
           Claude ranked these as the stories most likely to catch your attention.
         </div>
-        <button onClick={onRegenerate}
-          style={{ ...mBtn, width: "auto", padding: "8px 14px", color: MC.purple, borderColor: "rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.07)", fontSize: 11 }}>
-          ↻ Regenerate
-        </button>
       </div>
+      {visible.length === 0 && (
+        <div style={{ textAlign: "center", padding: "40px 32px", color: MC.muted, fontSize: TYPE.body, lineHeight: 1.5, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+          You've finished this digest. Tap ↻ at the top for a new one.
+        </div>
+      )}
       {visible.map((pick, i) => (
         <MobileDigestCard
           key={pick.article.id}
@@ -548,6 +560,7 @@ function MobileDigestView({ digest, loading, dismissed, summaries, summarizing, 
           onSummarize={() => onSummarize(pick.article)}
           onDismiss={() => onDismiss(pick.article.id)}
           onSwipeLeft={() => onSwipeLeft(pick.article)}
+          onMore={opener => onMore(pick.article, opener)}
           onLike={() => onLike(pick.article)}
           onDislike={() => onDislike(pick.article)}
           onUnlike={() => onUnlike(pick.article.id)}
@@ -569,22 +582,22 @@ function MobileSourcesView({ sources, srcStatus, onRemove, onReorder, blocked, o
       {sources.map((src, idx) => (
         <div key={src.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "15px 16px", borderBottom: `1px solid ${MC.border}`, background: MC.surf }}>
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: src.color, flexShrink: 0 }} />
-          <span style={{ fontSize: 13, color: MC.text, flex: 1, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{src.name}</span>
+          <span style={{ fontSize: TYPE.body, color: MC.text, flex: 1, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{src.name}</span>
           {srcStatus[src.id] === "error" && (
-            <span style={{ fontSize: 10, color: MC.red, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>err</span>
+            <span style={{ fontSize: TYPE.label, color: MC.red, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>err</span>
           )}
           <div style={{ display: "flex", gap: 2 }}>
             <button
               onClick={() => idx > 0 && onReorder(src.id, sources[idx - 1].id)}
               disabled={idx === 0}
               aria-label="Move source up"
-              style={{ ...iconBtn, width: 40, height: 40, fontSize: 14, color: idx === 0 ? MC.border : MC.muted, opacity: idx === 0 ? 0.3 : 1 }}
+              style={{ ...iconBtn, width: 44, height: 44, fontSize: 16, color: idx === 0 ? MC.border : MC.muted, opacity: idx === 0 ? 0.3 : 1 }}
             >↑</button>
             <button
               onClick={() => idx < sources.length - 1 && onReorder(src.id, sources[idx + 1].id)}
               disabled={idx === sources.length - 1}
               aria-label="Move source down"
-              style={{ ...iconBtn, width: 40, height: 40, fontSize: 14, color: idx === sources.length - 1 ? MC.border : MC.muted, opacity: idx === sources.length - 1 ? 0.3 : 1 }}
+              style={{ ...iconBtn, width: 44, height: 44, fontSize: 16, color: idx === sources.length - 1 ? MC.border : MC.muted, opacity: idx === sources.length - 1 ? 0.3 : 1 }}
             >↓</button>
             <button onClick={() => onRemove(src.id)} aria-label={`Remove ${src.name}`}
               style={{ ...iconBtn, width: 44, height: 44, color: MC.muted, fontSize: 18, fontFamily: "inherit" }}>
@@ -625,14 +638,14 @@ function MobileSourcesView({ sources, srcStatus, onRemove, onReorder, blocked, o
       {/* Blocked domains */}
       {blockedList.length > 0 && (
         <div style={{ padding: "0 16px 16px" }}>
-          <div style={{ fontSize: 9, color: MC.red, letterSpacing: "0.14em", textTransform: "uppercase", marginBottom: 8, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+          <div style={{ fontSize: TYPE.label, color: MC.red, letterSpacing: "0.14em", textTransform: "uppercase", marginBottom: 8, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
             ⊘ Blocked domains
           </div>
           {blockedList.map(domain => (
             <div key={domain} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 13px", background: MC.surf, borderRadius: 8, marginBottom: 6, border: `1px solid ${MC.border}` }}>
-              <span style={{ flex: 1, fontSize: 13, color: MC.text, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{domain}</span>
+              <span style={{ flex: 1, fontSize: TYPE.body, color: MC.text, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{domain}</span>
               <button onClick={() => onUnblock(domain)}
-                style={{ background: "none", border: "1px solid rgba(224,82,82,0.35)", color: MC.red, fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: 12, padding: "5px 12px", borderRadius: 6, cursor: "pointer" }}>
+                style={{ background: "none", border: "1px solid rgba(240,106,106,0.35)", color: MC.red, fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: TYPE.meta, minHeight: 44, padding: "5px 12px", borderRadius: 6, cursor: "pointer" }}>
                 Unblock
               </button>
             </div>
@@ -704,6 +717,7 @@ function MobileBottomNav({ tab, onTab }) {
     }}>
       {tabs.map(({ id, label, Icon }) => (
         <button key={id} onClick={() => onTab(id)}
+          aria-current={tab === id ? "page" : undefined}
           style={{
             flex: 1, height: 56, minHeight: 44,
             display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4,
@@ -711,7 +725,7 @@ function MobileBottomNav({ tab, onTab }) {
             color: tab === id ? MC.accent : MC.muted, transition: "color 0.15s",
           }}>
           <Icon active={tab === id} />
-          <span style={{ fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+          <span style={{ fontSize: TYPE.label, letterSpacing: "0.08em", textTransform: "uppercase", fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
             {label}
           </span>
         </button>
@@ -728,13 +742,47 @@ export default function MobileApp({
   summaries, summarizing, summaryErrors, shuffledIds, onShuffle,
   expandedId, setExpandedId,
   showAdd, setShowAdd, newName, setNewName, newUrl, setNewUrl,
-  digest, digestLoading, prefs,
+  digest, digestCreatedAt, digestLoading, prefs,
   onAddSource, onRemoveSource, onReorderSource, onRefresh,
   onDismiss, onUndismiss, onBlock, onUnblock, onClearDismissed,
   onLike, onDislike, onUnlike, onUndislike,
   onSummarize, onRunDigest, countFor,
+  notice, onCloseNotice,
 }) {
   const [tab, setTab] = useState("feed");
+
+  // The feed unmounts on other tabs, so its scroll offset is kept here, along
+  // with the first card on screen: new stories arriving above must not move it.
+  const feedRef = useRef(null);
+  const feedTop = useRef(0);
+  const anchor = useRef(null);
+  const recordPosition = () => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    feedTop.current = feed.scrollTop;
+    const edge = feed.getBoundingClientRect().top;
+    const card = [...feed.querySelectorAll("[data-article-id]")]
+      .find(c => c.getBoundingClientRect().bottom > edge);
+    anchor.current = card
+      ? { id: card.dataset.articleId, offset: card.getBoundingClientRect().top - edge }
+      : null;
+  };
+  useLayoutEffect(() => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    feed.scrollTop = feedTop.current;
+    if (feedTop.current === 0 || !anchor.current) return;
+    const card = [...feed.querySelectorAll("[data-article-id]")]
+      .find(c => c.dataset.articleId === anchor.current.id);
+    if (!card) return;
+    const offset = card.getBoundingClientRect().top - feed.getBoundingClientRect().top;
+    feed.scrollTop += offset - anchor.current.offset;
+  }, [tab, articles]);
+  useLayoutEffect(() => {
+    if (feedRef.current) feedRef.current.scrollTop = 0;
+    feedTop.current = 0;
+  }, [activeSrc, showDismissed]);
+  useLayoutEffect(recordPosition); // after every render, once the position is settled
 
   const likedIds    = new Set(prefs.liked.map(a => a.id));
   const dislikedIds = new Set(prefs.disliked.map(a => a.id));
@@ -742,6 +790,16 @@ export default function MobileApp({
   const handleTab = (t) => {
     setTab(t);
     if (t === "digest" && !digest && !digestLoading) onRunDigest();
+  };
+
+  const clip = (article) => { window.location.href = buildObsidianClipUrl(article); };
+
+  const [sheetArticle, setSheetArticle] = useState(null);
+  const sheetOpener = useRef(null);
+  const openSheet = (article, opener) => { sheetOpener.current = opener; setSheetArticle(article); };
+  const closeSheet = () => {
+    setSheetArticle(null);
+    sheetOpener.current?.focus({ preventScroll: true });
   };
 
   const { visible } = useVisibleArticles({
@@ -759,6 +817,8 @@ export default function MobileApp({
         unreadCount={countFor(activeSrc)}
         fetching={fetching}
         onRefresh={onRefresh}
+        digestLoading={digestLoading}
+        onRegenerate={onRunDigest}
         activeSrc={activeSrc}
         showDismissed={showDismissed}
         onShuffle={onShuffle}
@@ -777,22 +837,26 @@ export default function MobileApp({
               else { setActiveSrc(id); setShowDismissed(false); }
             }}
           />
-          <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
+          <div
+            ref={feedRef}
+            data-testid="feed-scroll"
+            onScroll={recordPosition}
+            style={{ flex: 1, overflowY: "auto", overflowAnchor: "none", WebkitOverflowScrolling: "touch" }}>
             {showDismissed && dismissed.size > 0 && (
               <div style={{ display: "flex", justifyContent: "flex-end", padding: "8px 14px 2px" }}>
                 <button onClick={onClearDismissed}
-                  style={{ ...mBtn, width: "auto", padding: "7px 14px", fontSize: 12, color: MC.red, borderColor: "rgba(224,82,82,0.3)" }}>
+                  style={{ ...mBtn, width: "auto", padding: "7px 14px", fontSize: TYPE.meta, color: MC.red, borderColor: "rgba(240,106,106,0.3)" }}>
                   Clear all
                 </button>
               </div>
             )}
             {fetching && articles.length === 0 ? (
-              <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: 160, gap: 8, color: MC.muted, fontSize: 12, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+              <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: 160, gap: 8, color: MC.muted, fontSize: TYPE.meta, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
                 <span style={{ width: 14, height: 14, borderRadius: "50%", border: "2px solid #1e2230", borderTopColor: MC.accent, display: "inline-block", animation: "spin 0.7s linear infinite" }} />
                 fetching feeds…
               </div>
             ) : visible.length === 0 ? (
-              <div style={{ textAlign: "center", padding: "60px 32px", color: MC.muted, fontSize: 12, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+              <div style={{ textAlign: "center", padding: "60px 32px", color: MC.muted, fontSize: TYPE.meta, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
                 {showDismissed ? "Nothing dismissed yet." : "All caught up ✓"}
               </div>
             ) : (
@@ -811,7 +875,8 @@ export default function MobileApp({
                   onSummarize={() => onSummarize(article)}
                   onDismiss={() => onDismiss(article.id)}
                   onUndismiss={() => onUndismiss(article.id)}
-                  onSwipeLeft={() => { window.location.href = buildObsidianClipUrl(article); }}
+                  onSwipeLeft={() => clip(article)}
+                  onMore={opener => openSheet(article, opener)}
                   onLike={() => onLike(article)}
                   onDislike={() => onDislike(article)}
                   onUnlike={() => onUnlike(article.id)}
@@ -826,15 +891,14 @@ export default function MobileApp({
       {/* ── Digest tab ── */}
       {tab === "digest" && (
         <MobileDigestView
-          digest={digest} loading={digestLoading} dismissed={dismissed}
+          digest={digest} createdAt={digestCreatedAt} loading={digestLoading} dismissed={dismissed} blocked={blocked}
           summaries={summaries} summarizing={summarizing} summaryErrors={summaryErrors}
           expandedId={expandedId} likedIds={likedIds} dislikedIds={dislikedIds}
           onToggle={id => setExpandedId(expandedId === id ? null : id)}
           onSummarize={onSummarize} onDismiss={onDismiss}
-          onSwipeLeft={article => { window.location.href = buildObsidianClipUrl(article); }}
+          onSwipeLeft={clip} onMore={openSheet}
           onLike={onLike} onDislike={onDislike}
           onUnlike={onUnlike} onUndislike={onUndislike}
-          onRegenerate={onRunDigest}
         />
       )}
 
@@ -850,7 +914,15 @@ export default function MobileApp({
         />
       )}
 
+      <NoticeBar notice={notice} onClose={onCloseNotice} />
       <MobileBottomNav tab={tab} onTab={handleTab} />
+      <ActionSheet
+        article={sheetArticle}
+        onDismiss={() => onDismiss(sheetArticle.id)}
+        onClip={() => clip(sheetArticle)}
+        onBlock={() => onBlock(sheetArticle.link)}
+        onClose={closeSheet}
+      />
     </div>
   );
 }

@@ -39,6 +39,12 @@ const K_SRC     = "nd-sources";
 const K_ART     = "nd-articles";
 const K_PREFS   = "nd-prefs";
 const K_BLOCKED = "nd-blocked";
+const K_SUMS    = "nd-summaries";
+const K_DIGEST  = "nd-digest";
+
+const MAX_SAVED_SUMMARIES = 100;
+const STALE_MS = 30 * 60_000;
+const LOAD_TIMEOUT_MS = 60_000;
 
 const C = {
   bg:      "#0b0d12",
@@ -74,10 +80,17 @@ export default function NewsDesk() {
   const [newUrl, setNewUrl]           = useState("");
   const [tick, setTick]               = useState(0);
   const [digest, setDigest]           = useState(null);
+  const [digestCreatedAt, setDigestCreatedAt] = useState(null);
   const [digestLoading, setDigestLoading] = useState(false);
   const [prefs, setPrefs]             = useState({ liked: [], disliked: [] });
   const [dragSrcId, setDragSrcId]     = useState(null);
   const [dragOverId, setDragOverId]   = useState(null);
+  const [notice, setNotice]           = useState(null);
+  const noticeId = useRef(0);
+  const feedLoad = useRef({ startedAt: 0, okAt: 0 }); // startedAt is 0 when idle
+  const savedSummaries = useRef([]); // [id, { text, at }] pairs, newest first
+
+  const showNotice = (message, onUndo) => setNotice({ id: ++noticeId.current, message, onUndo });
   // Uploading before a successful read could replace a list we never saw.
   const serverRead = useRef(false);
 
@@ -99,6 +112,7 @@ export default function NewsDesk() {
       ::-webkit-scrollbar-track { background: transparent; }
       ::-webkit-scrollbar-thumb { background: #1e2230; border-radius: 2px; }
       .nd-inp::placeholder { color: #4a5268; }
+      @media (max-width: 768px) { .nd-inp::placeholder { color: #8a93a8; } }
       .nd-inp:focus { border-color: #e8874b !important; }
       .nd-inp { outline: none; }
     `;
@@ -129,6 +143,20 @@ export default function NewsDesk() {
     try {
       const p = localStorage.getItem(K_PREFS);
       if (p) setPrefs(JSON.parse(p));
+    } catch {}
+    try {
+      savedSummaries.current = Object.entries(JSON.parse(localStorage.getItem(K_SUMS)) ?? {})
+        .filter(([, s]) => typeof s?.text === "string")
+        .sort((a, b) => b[1].at - a[1].at);
+      setSummaries(Object.fromEntries(savedSummaries.current.map(([id, s]) => [id, s.text])));
+    } catch {}
+    try {
+      const saved = JSON.parse(localStorage.getItem(K_DIGEST));
+      const picks = saved.picks.filter(p => p?.article?.id);
+      if (picks.length > 0) {
+        setDigest(picks);
+        setDigestCreatedAt(saved.createdAt);
+      }
     } catch {}
     setStorageOk(true);
   }, []);
@@ -187,6 +215,8 @@ export default function NewsDesk() {
   useEffect(() => {
     if (!storageOk) return;
     let alive = true;
+    let anyOk = false;
+    feedLoad.current.startedAt = Date.now();
     setFetching(true);
     (async () => {
       const allFresh = [];
@@ -196,6 +226,7 @@ export default function NewsDesk() {
           const d = await r.json();
           if (!alive) return;
           if (d.status === "ok") {
+            anyOk = true;
             (d.items || []).forEach(item => allFresh.push({
               id:          `${src.id}::${item.guid || item.link}`,
               sourceId:    src.id,
@@ -234,41 +265,61 @@ export default function NewsDesk() {
         try { localStorage.setItem(K_ART, JSON.stringify(merged)); } catch {}
         return merged;
       });
+      feedLoad.current.startedAt = 0;
+      if (anyOk) feedLoad.current.okAt = Date.now();
       setFetching(false);
     })();
     return () => { alive = false; };
   }, [sources, tick, storageOk]);
 
-  const dismiss = (id) => {
-    const next = new Set([...dismissed, id]);
-    setDismissed(next);
+  // iOS keeps a home-screen app in memory for hours, so catch up on return.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const { startedAt, okAt } = feedLoad.current;
+      // A load this old was cut off when iOS suspended the app.
+      const running = Date.now() - startedAt < LOAD_TIMEOUT_MS;
+      if (!running && Date.now() - okAt >= STALE_MS) setTick(t => t + 1);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+
+  // Functional updates, so an Undo never writes back a stale snapshot.
+  const updateDismissed = (change) => setDismissed(prev => {
+    const next = new Set(prev);
+    change(next);
     try { localStorage.setItem(K_DIS, JSON.stringify([...next])); } catch {}
+    return next;
+  });
+
+  const undismiss = (id) => updateDismissed(next => next.delete(id));
+
+  const dismiss = (id) => {
+    updateDismissed(next => next.add(id));
+    showNotice("Dismissed", () => undismiss(id));
   };
 
-  const undismiss = (id) => {
-    const next = new Set([...dismissed]); next.delete(id);
-    setDismissed(next);
-    try { localStorage.setItem(K_DIS, JSON.stringify([...next])); } catch {}
-  };
+  const updateBlocked = (change) => setBlocked(prev => {
+    const next = new Set(prev);
+    change(next);
+    try { localStorage.setItem(K_BLOCKED, JSON.stringify([...next])); } catch {}
+    return next;
+  });
+
+  const unblockDomain = (domain) => updateBlocked(next => next.delete(domain));
 
   const blockDomain = (link) => {
     const domain = getDomain(link);
     if (!domain) return;
-    const next = new Set([...blocked, domain]);
-    setBlocked(next);
-    try { localStorage.setItem(K_BLOCKED, JSON.stringify([...next])); } catch {}
-  };
-
-  const unblockDomain = (domain) => {
-    const next = new Set([...blocked]);
-    next.delete(domain);
-    setBlocked(next);
-    try { localStorage.setItem(K_BLOCKED, JSON.stringify([...next])); } catch {}
+    updateBlocked(next => next.add(domain));
+    showNotice(`Blocked ${domain}`, () => unblockDomain(domain));
   };
 
   const clearAllDismissed = () => {
-    setDismissed(new Set());
-    try { localStorage.setItem(K_DIS, JSON.stringify([])); } catch {}
+    const cleared = [...dismissed];
+    updateDismissed(next => next.clear());
+    showNotice("Restored all dismissed", () => updateDismissed(next => cleared.forEach(id => next.add(id))));
   };
 
   const likeArticle = (article) => {
@@ -309,6 +360,14 @@ export default function NewsDesk() {
     });
   };
 
+  const saveSummary = (id, text) => {
+    savedSummaries.current = [
+      [id, { text, at: Date.now() }],
+      ...savedSummaries.current.filter(([other]) => other !== id),
+    ].slice(0, MAX_SAVED_SUMMARIES);
+    try { localStorage.setItem(K_SUMS, JSON.stringify(Object.fromEntries(savedSummaries.current))); } catch {}
+  };
+
   const summarize = async (article) => {
     setSummarizing(p => ({ ...p, [article.id]: true }));
     setSummaryErrors(p => { const n = { ...p }; delete n[article.id]; return n; });
@@ -321,6 +380,7 @@ export default function NewsDesk() {
       const data = await res.json();
       if (data.summary) {
         setSummaries(p => ({ ...p, [article.id]: data.summary }));
+        saveSummary(article.id, data.summary);
       } else {
         setSummaryErrors(p => ({ ...p, [article.id]: data.error || "Failed to summarize." }));
       }
@@ -333,9 +393,16 @@ export default function NewsDesk() {
 
   const runDigest = async () => {
     const unread = allSources;
-    if (unread.length === 0) return;
+    if (unread.length === 0) {
+      showNotice(fetching ? "Feeds are still loading" : "No unread articles to pick from");
+      return;
+    }
+    // A failed or empty reply keeps the digest you already have.
+    const fail = () => {
+      if (digest?.length) showNotice("Couldn't update digest");
+      else setDigest([]);
+    };
     setDigestLoading(true);
-    setDigest(null);
     try {
       const res = await fetch("/api/digest", {
         method: "POST",
@@ -347,9 +414,13 @@ export default function NewsDesk() {
         ...p,
         article: unread[p.index - 1],
       })).filter(p => p.article);
+      if (picks.length === 0) return fail();
+      const createdAt = Date.now();
       setDigest(picks);
+      setDigestCreatedAt(createdAt);
+      try { localStorage.setItem(K_DIGEST, JSON.stringify({ createdAt, picks })); } catch {}
     } catch {
-      setDigest([]);
+      fail();
     } finally {
       setDigestLoading(false);
     }
@@ -375,13 +446,25 @@ export default function NewsDesk() {
     setSourcesVersion(v => v + 1);
   };
 
-  const removeSource = (id) => {
-    const next = sources.filter(s => s.id !== id);
-    setSources(next);
-    try { localStorage.setItem(K_SRC, JSON.stringify(next)); } catch {}
-    syncSourcesRemote(next);
-    if (activeSrc === id) setActiveSrc(null);
+  const updateSources = (change) => {
+    setSources(prev => {
+      const next = change(prev);
+      try { localStorage.setItem(K_SRC, JSON.stringify(next)); } catch {}
+      syncSourcesRemote(next);
+      return next;
+    });
     setSourcesVersion(v => v + 1);
+  };
+
+  const removeSource = (id) => {
+    const index = sources.findIndex(s => s.id === id);
+    if (index < 0) return;
+    const removed = sources[index];
+    updateSources(prev => prev.filter(s => s.id !== id));
+    if (activeSrc === id) setActiveSrc(null);
+    showNotice(`Removed ${removed.name}`, () => updateSources(prev =>
+      prev.some(s => s.id === id) ? prev : [...prev.slice(0, index), removed, ...prev.slice(index)]
+    ));
   };
 
   const reorderSources = (fromId, toId) => {
@@ -398,7 +481,10 @@ export default function NewsDesk() {
     });
   };
 
-  useEffect(() => { setShuffledIds(null); }, [sourcesVersion, tick]);
+  useEffect(() => { setShuffledIds(null); }, [sourcesVersion]);
+
+  // Only a refresh you ask for resets the shuffle; the automatic one keeps it.
+  const refreshFeeds = () => { setShuffledIds(null); setTick(t => t + 1); };
 
   const shuffle = () => {
     setShuffledIds(declusterBySource(shuffleArray(allSources)).map(a => a.id));
@@ -437,7 +523,7 @@ export default function NewsDesk() {
         onAddSource={addSource}
         onRemoveSource={removeSource}
         onReorderSource={reorderSources}
-        onRefresh={() => setTick(t => t + 1)}
+        onRefresh={refreshFeeds}
         onDismiss={dismiss}
         onUndismiss={undismiss}
         onBlock={blockDomain}
@@ -450,6 +536,9 @@ export default function NewsDesk() {
         onSummarize={summarize}
         onRunDigest={runDigest}
         countFor={countFor}
+        digestCreatedAt={digestCreatedAt}
+        notice={notice}
+        onCloseNotice={() => setNotice(null)}
       />
     );
   }
@@ -535,7 +624,7 @@ export default function NewsDesk() {
           ) : (
             <GhostBtn onClick={() => setShowAdd(true)} label="+ Add RSS source" />
           )}
-          <GhostBtn onClick={() => setTick(t => t + 1)} label="↻ Refresh all feeds" />
+          <GhostBtn onClick={refreshFeeds} label="↻ Refresh all feeds" />
         </div>
       </aside>
 
@@ -584,6 +673,7 @@ export default function NewsDesk() {
           ) : showDigest ? (
             <DigestPanel
               digest={digest}
+              createdAt={digestCreatedAt}
               loading={digestLoading}
               dismissed={dismissed}
               summaries={summaries}
@@ -638,7 +728,7 @@ export default function NewsDesk() {
   );
 }
 
-function DigestPanel({ digest, loading, dismissed, summaries, summarizing, summaryErrors, expandedId, likedIds, dislikedIds, onToggle, onSummarize, onDismiss, onBlock, onLike, onDislike, onUnlike, onUndislike }) {
+function DigestPanel({ digest, createdAt, loading, dismissed, summaries, summarizing, summaryErrors, expandedId, likedIds, dislikedIds, onToggle, onSummarize, onDismiss, onBlock, onLike, onDislike, onUnlike, onUndislike }) {
   if (loading) {
     return (
       <div style={{ display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", height:220, gap:12 }}>
@@ -658,7 +748,7 @@ function DigestPanel({ digest, loading, dismissed, summaries, summarizing, summa
   return (
     <div>
       <div style={{ marginBottom:18, padding:"10px 14px", background:"rgba(167,139,250,0.06)", border:"1px solid rgba(167,139,250,0.18)", borderRadius:8 }}>
-        <div style={{ fontSize:9, color:"#a78bfa", letterSpacing:"0.18em", textTransform:"uppercase", marginBottom:4 }}>▸ AI-curated · top 5 from {new Date().toLocaleDateString("en-US", { month:"short", day:"numeric" })}</div>
+        <div style={{ fontSize:9, color:"#a78bfa", letterSpacing:"0.18em", textTransform:"uppercase", marginBottom:4 }}>▸ AI-curated · top 5 from {new Date(createdAt ?? Date.now()).toLocaleDateString("en-US", { month:"short", day:"numeric" })}</div>
         <div style={{ fontSize:11, color:"#4a5268", lineHeight:1.6 }}>Claude ranked these as the stories most likely to catch your attention right now.</div>
       </div>
       {visible.map((pick, i) => (
