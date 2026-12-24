@@ -105,4 +105,4 @@ newsdesk/
 npm test
 ```
 
-105 tests covering RSS parsing, feed proxy, summarize/digest API handlers, and utility functions.
+Covers the API handlers, utility functions, and the desktop and mobile layouts. CI runs the tests and a production build on every pull request.
