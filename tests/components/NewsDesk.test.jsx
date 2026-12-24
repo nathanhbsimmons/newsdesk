@@ -9,7 +9,7 @@ const ITEMS = [
     title: "Test Article Alpha",
     link: "https://example.com/alpha",
     guid: "guid-alpha",
-    description: "<p>Content for alpha article</p>",
+    description: "Content for alpha article",
     pubDate: new Date(Date.now() - 3_600_000).toISOString(),
   },
   {
@@ -1578,5 +1578,97 @@ describe("Hidden articles stay hidden everywhere", () => {
     const sent = JSON.parse(opts.body).articles.map(a => a.title);
     expect(new Set(sent)).toEqual(new Set(["Test Article Alpha"]));
     expect(screen.getByText("Test Article Alpha")).toBeInTheDocument();
+  });
+});
+
+// ── Loading ───────────────────────────────────────────────────────────────────
+
+describe("Loading feeds", () => {
+  const feedCalls = () => fetch.mock.calls.filter(([u]) => u.startsWith("/api/feed"));
+  const settle = () => new Promise(r => setTimeout(r, 60));
+  const SOURCES = [
+    { id: "one", name: "Source One", url: "https://one.example/rss", color: "#111111" },
+    { id: "two", name: "Source Two", url: "https://two.example/rss", color: "#222222" },
+  ];
+  const stored = () => localStorage.setItem("nd-sources", JSON.stringify(SOURCES));
+
+  it("fetches each feed once when the synced list matches the local one", async () => {
+    stored();
+    vi.stubGlobal("fetch", setupFetch({ prefsData: { sources: SOURCES } }));
+    render(<NewsDesk />);
+    await waitForArticles();
+    await settle();
+    expect(feedCalls()).toHaveLength(2);
+  });
+
+  it("does not write the synced list straight back to the server", async () => {
+    vi.stubGlobal("fetch", setupFetch({ prefsData: { sources: SOURCES } }));
+    render(<NewsDesk />);
+    await screen.findByText("Source One");
+    await settle();
+    expect(fetch.mock.calls.filter(([u, o]) => u === "/api/prefs" && o?.method === "POST")).toHaveLength(0);
+  });
+
+  it("refetches nothing when sources are reordered", async () => {
+    stored();
+    render(<NewsDesk />);
+    await waitForArticles();
+    await settle();
+    const before = feedCalls().length;
+    const nav = sidebarNav();
+    const row = (name) => within(nav).getByText(name).closest("[draggable]") ?? within(nav).getByText(name);
+    const dataTransfer = { effectAllowed: "", setData: vi.fn() };
+    fireEvent.dragStart(nav.querySelectorAll("[draggable='true']")[0], { dataTransfer });
+    fireEvent.drop(row("Source Two"), { dataTransfer });
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("nd-sources"))[0].id).toBe("two"));
+    await settle();
+    expect(feedCalls()).toHaveLength(before);
+  });
+
+  it("shows articles from fast feeds while a slow one is still loading", async () => {
+    stored();
+    const base = setupFetch();
+    vi.stubGlobal("fetch", vi.fn((url, opts) =>
+      url.includes("two.example") ? new Promise(() => {}) : base(url, opts)));
+    render(<NewsDesk />);
+    expect(await waitForArticles()).toHaveLength(1);
+    expect(screen.getByText("refreshing…")).toBeInTheDocument();
+  });
+
+  it("bypasses the browser cache on refresh, but not on load", async () => {
+    stored();
+    render(<NewsDesk />);
+    await waitForArticles();
+    expect(feedCalls().every(([, o]) => o?.cache !== "reload")).toBe(true);
+    fireEvent.click(screen.getByText("↻ Refresh all feeds"));
+    await waitFor(() => expect(feedCalls()).toHaveLength(4));
+    expect(feedCalls().slice(2).every(([, o]) => o?.cache === "reload")).toBe(true);
+  });
+
+  it("drops a removed source's articles right away", async () => {
+    stored();
+    render(<NewsDesk />);
+    await waitFor(() => expect(screen.getAllByText("Test Article Alpha")).toHaveLength(2));
+    const item = within(sidebarNav()).getByText("Source One");
+    fireEvent.mouseEnter(item.parentElement);
+    fireEvent.click(within(sidebarNav()).getByText("×"));
+    await waitFor(() => expect(screen.getAllByText("Test Article Alpha")).toHaveLength(1));
+  });
+
+  it("sends the digest only what the server uses", async () => {
+    stored();
+    const many = Array.from({ length: 40 }, (_, i) => ({ ...ITEMS[0], title: `Story ${i}`, guid: `g${i}`, description: "word ".repeat(400) }));
+    vi.stubGlobal("fetch", setupFetch({ feedResponse: feedOk(many), digestPicks: [{ index: 50, reason: "Great pick" }] }));
+    render(<NewsDesk />);
+    await waitFor(() => expect(feedCalls()).toHaveLength(2));
+    await settle();
+    // 25 are kept per source, so 50 are available; index 50 is the last one.
+    fireEvent.click(within(sidebarNav()).getByText("✦ Top 5 Digest"));
+    await screen.findByText("Great pick");
+    const [, opts] = fetch.mock.calls.find(([u]) => u === "/api/digest");
+    const { articles } = JSON.parse(opts.body);
+    expect(articles).toHaveLength(50);
+    expect(Object.keys(articles[0]).sort()).toEqual(["excerpt", "sourceName", "title"]);
+    expect(articles[0].excerpt.length).toBeLessThanOrEqual(120);
   });
 });

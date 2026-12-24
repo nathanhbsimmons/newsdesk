@@ -81,6 +81,12 @@ describe("signing in", () => {
     expect(res.json).toHaveBeenCalledWith({ status: "ok" });
   });
 
+  it("refuses to run with a password short enough to guess", async () => {
+    process.env.APP_PASSWORD = "short-password";
+    const res = await signIn("short-password");
+    expect(res.status).toHaveBeenCalledWith(503);
+  });
+
   it("refuses sign-in with 503 when APP_PASSWORD is not configured", async () => {
     delete process.env.APP_PASSWORD;
     const res = await signIn("");

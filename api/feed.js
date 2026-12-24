@@ -1,6 +1,10 @@
 import { XMLParser } from "fast-xml-parser";
 import { withAuth } from "../server/auth.js";
 import { safeFetch } from "../server/safeFetch.js";
+import { strip } from "../src/utils.js";
+
+// The most text the app keeps per article. Many feeds send whole articles.
+const MAX_TEXT = 2500;
 
 const PARSER_OPTIONS = {
   ignoreAttributes: false,
@@ -76,8 +80,14 @@ export async function handler(req, res) {
     const xml = await upstream.text();
     const parser = new XMLParser(PARSER_OPTIONS);
     const parsed = parser.parse(xml);
-    const items = parseItems(parsed);
+    const items = parseItems(parsed).map(item => ({
+      ...item,
+      title: strip(item.title),
+      description: strip(item.description).slice(0, MAX_TEXT),
+    }));
 
+    // Private: responses are only for the signed-in browser, never a shared cache.
+    res.setHeader("Cache-Control", "private, max-age=300");
     return res.json({ status: "ok", items });
   } catch (err) {
     return res.json({ status: "error", message: err.message ?? "Unknown error" });

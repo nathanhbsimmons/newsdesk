@@ -18,23 +18,10 @@ function LoadingDots() {
     </span>
   );
 }
-import { ago, buildObsidianClipUrl } from "./utils.js";
+import { ago, getDomain, buildObsidianClipUrl } from "./utils.js";
 import { useVisibleArticles } from "./useVisibleArticles.js";
-
-// ── Design tokens (mirrors desktop C object) ────────────────────────────────
-const MC = {
-  bg:     "#0b0d12",
-  surf:   "#12151c",
-  border: "#1e2230",
-  accent: "#e8874b",
-  muted:  "#4a5268",
-  text:   "#c8cdd8",
-  bright: "#eef0f5",
-  red:    "#e05252",
-  purple: "#a78bfa",
-  green:  "#4ade80",
-  obsidian: "#9b6dff",
-};
+import { C as MC } from "./ui/theme.js";
+import { BlockIcon, SignalFull, SignalLow } from "./ui/icons.jsx";
 
 // ── Shared style objects ────────────────────────────────────────────────────
 const mInput = {
@@ -61,28 +48,6 @@ const rowBtn = {
   fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: 12,
   gap: 4, whiteSpace: "nowrap", flexShrink: 0,
 };
-
-// ── Signal bar SVG icons ────────────────────────────────────────────────────
-function SignalFull({ color }) {
-  return (
-    <svg width="16" height="13" viewBox="0 0 16 13" fill={color} style={{ display: "block" }}>
-      <rect x="0"    y="9" width="3"   height="4"  rx="0.5" />
-      <rect x="4.5"  y="6" width="3"   height="7"  rx="0.5" />
-      <rect x="9"    y="3" width="3"   height="10" rx="0.5" />
-      <rect x="13.5" y="0" width="2.5" height="13" rx="0.5" />
-    </svg>
-  );
-}
-function SignalLow({ color }) {
-  return (
-    <svg width="16" height="13" viewBox="0 0 16 13" style={{ display: "block" }}>
-      <rect x="0"    y="9" width="3"   height="4"  rx="0.5" fill={color} />
-      <rect x="4.5"  y="6" width="3"   height="7"  rx="0.5" fill={color} opacity="0.2" />
-      <rect x="9"    y="3" width="3"   height="10" rx="0.5" fill={color} opacity="0.2" />
-      <rect x="13.5" y="0" width="2.5" height="13" rx="0.5" fill={color} opacity="0.2" />
-    </svg>
-  );
-}
 
 // ── Like / dislike signal buttons ───────────────────────────────────────────
 function MobileSignal({ isLiked, isDisliked, onLike, onDislike, onUnlike, onUndislike }) {
@@ -122,7 +87,7 @@ function MobileTopBar({ tab, unreadCount, fetching, onRefresh, activeSrc, showDi
       flexShrink: 0, boxSizing: "border-box",
       display: "flex", alignItems: "center", justifyContent: "space-between",
       padding: "calc(env(safe-area-inset-top, 0px) + 10px) 16px 0",
-      background: MC.surf, borderBottom: `1px solid ${MC.border}`,
+      background: MC.surface, borderBottom: `1px solid ${MC.border}`,
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
         <img src="/favicon.svg" alt="" width="26" height="26" style={{ opacity: 0.88, flexShrink: 0 }} />
@@ -184,7 +149,7 @@ function MobileSourcePills({ sources, activeSrc, showDismissed, countFor, onSele
       height: 48, flexShrink: 0,
       display: "flex", alignItems: "center",
       overflowX: "auto", gap: 6, padding: "0 14px",
-      background: MC.surf, borderBottom: `1px solid ${MC.border}`,
+      background: MC.surface, borderBottom: `1px solid ${MC.border}`,
       scrollbarWidth: "none", msOverflowStyle: "none",
       WebkitOverflowScrolling: "touch",
     }}>
@@ -231,7 +196,9 @@ function MobileSourcePills({ sources, activeSrc, showDismissed, countFor, onSele
 
 // ── Shared card action strip ────────────────────────────────────────────────
 function CardActions({ article, isDismissed, summary, isSummarizing, summaryError, isLiked, isDisliked,
-                       onSummarize, onUndismiss, onLike, onDislike, onUnlike, onUndislike }) {
+                       onSummarize, onUndismiss, onLike, onDislike, onUnlike, onUndislike,
+                       isExpanded, isBlocked, onBlock }) {
+  const domain = getDomain(article.link);
   return (
     <>
     {summaryError && (
@@ -266,6 +233,13 @@ function CardActions({ article, isDismissed, summary, isSummarizing, summaryErro
         </button>
       )}
       <div style={{ flex: 1 }} />
+      {isExpanded && domain && (
+        <button onClick={onBlock} disabled={isBlocked}
+          aria-label={isBlocked ? `${domain} is blocked` : `Block ${domain}`}
+          style={{ ...iconBtn, width: 44, height: 44 }}>
+          <BlockIcon size={15} color={isBlocked ? MC.red : MC.muted} />
+        </button>
+      )}
       <MobileSignal
         isLiked={isLiked} isDisliked={isDisliked}
         onLike={onLike} onDislike={onDislike}
@@ -352,11 +326,11 @@ function SwipeableCard({ onDismiss, onSwipeLeft, disabled, children }) {
 // ── Feed article card ────────────────────────────────────────────────────────
 function MobileFeedCard({ article, isDismissed, isExpanded, summary, isSummarizing, summaryError,
                           isLiked, isDisliked, onToggle, onSummarize,
-                          onDismiss, onUndismiss, onSwipeLeft, onLike, onDislike, onUnlike, onUndislike }) {
+                          onDismiss, onUndismiss, onSwipeLeft, onLike, onDislike, onUnlike, onUndislike, onBlock }) {
   const [summaryOpen, setSummaryOpen] = useState(true);
   return (
     <SwipeableCard onDismiss={onDismiss} onSwipeLeft={onSwipeLeft} disabled={isDismissed}>
-      <div style={{ background: MC.surf, borderBottom: `1px solid ${MC.border}`, opacity: isDismissed ? 0.55 : 1 }}>
+      <div style={{ background: MC.surface, borderBottom: `1px solid ${MC.border}`, opacity: isDismissed ? 0.55 : 1 }}>
         {/* Tap header */}
         <div onClick={onToggle} style={{ padding: "14px 16px 10px", cursor: "pointer", userSelect: "none" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
@@ -424,6 +398,7 @@ function MobileFeedCard({ article, isDismissed, isExpanded, summary, isSummarizi
           isLiked={isLiked} isDisliked={isDisliked}
           onSummarize={onSummarize} onUndismiss={onUndismiss}
           onLike={onLike} onDislike={onDislike} onUnlike={onUnlike} onUndislike={onUndislike}
+          isExpanded={isExpanded} onBlock={onBlock}
         />
       </div>
     </SwipeableCard>
@@ -433,12 +408,12 @@ function MobileFeedCard({ article, isDismissed, isExpanded, summary, isSummarizi
 // ── Digest article card ──────────────────────────────────────────────────────
 function MobileDigestCard({ rank, pick, isExpanded, summary, isSummarizing, summaryError,
                             isLiked, isDisliked, onToggle, onSummarize,
-                            onDismiss, onSwipeLeft, onLike, onDislike, onUnlike, onUndislike }) {
+                            onDismiss, onSwipeLeft, onLike, onDislike, onUnlike, onUndislike, isBlocked, onBlock }) {
   const { article, reason } = pick;
   const [summaryOpen, setSummaryOpen] = useState(true);
   return (
     <SwipeableCard onDismiss={onDismiss} onSwipeLeft={onSwipeLeft}>
-      <div style={{ background: MC.surf, borderBottom: `1px solid ${MC.border}` }}>
+      <div style={{ background: MC.surface, borderBottom: `1px solid ${MC.border}` }}>
         <div onClick={onToggle} style={{ padding: "14px 16px 10px", cursor: "pointer", userSelect: "none" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <span style={{ fontSize: 14, fontWeight: 700, color: MC.purple, minWidth: 24, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>#{rank}</span>
@@ -485,6 +460,7 @@ function MobileDigestCard({ rank, pick, isExpanded, summary, isSummarizing, summ
           isLiked={isLiked} isDisliked={isDisliked}
           onSummarize={onSummarize} onUndismiss={() => {}}
           onLike={onLike} onDislike={onDislike} onUnlike={onUnlike} onUndislike={onUndislike}
+          isExpanded={isExpanded} isBlocked={isBlocked} onBlock={onBlock}
         />
       </div>
     </SwipeableCard>
@@ -494,7 +470,7 @@ function MobileDigestCard({ rank, pick, isExpanded, summary, isSummarizing, summ
 // ── Digest tab ───────────────────────────────────────────────────────────────
 function MobileDigestView({ digest, loading, dismissed, summaries, summarizing, summaryErrors, expandedId,
                             likedIds, dislikedIds, onToggle, onSummarize, onDismiss, onSwipeLeft,
-                            onLike, onDislike, onUnlike, onUndislike, onRegenerate }) {
+                            onLike, onDislike, onUnlike, onUndislike, onRegenerate, blocked, onBlock }) {
   if (loading) {
     return (
       <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12 }}>
@@ -552,6 +528,8 @@ function MobileDigestView({ digest, loading, dismissed, summaries, summarizing, 
           onDislike={() => onDislike(pick.article)}
           onUnlike={() => onUnlike(pick.article.id)}
           onUndislike={() => onUndislike(pick.article.id)}
+          isBlocked={blocked.has(getDomain(pick.article.link))}
+          onBlock={() => onBlock(pick.article.link)}
         />
       ))}
     </div>
@@ -567,7 +545,7 @@ function MobileSourcesView({ sources, srcStatus, onRemove, onReorder, blocked, o
     <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
       {/* Source list */}
       {sources.map((src, idx) => (
-        <div key={src.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "15px 16px", borderBottom: `1px solid ${MC.border}`, background: MC.surf }}>
+        <div key={src.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "15px 16px", borderBottom: `1px solid ${MC.border}`, background: MC.surface }}>
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: src.color, flexShrink: 0 }} />
           <span style={{ fontSize: 13, color: MC.text, flex: 1, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{src.name}</span>
           {srcStatus[src.id] === "error" && (
@@ -629,7 +607,7 @@ function MobileSourcesView({ sources, srcStatus, onRemove, onReorder, blocked, o
             ⊘ Blocked domains
           </div>
           {blockedList.map(domain => (
-            <div key={domain} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 13px", background: MC.surf, borderRadius: 8, marginBottom: 6, border: `1px solid ${MC.border}` }}>
+            <div key={domain} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 13px", background: MC.surface, borderRadius: 8, marginBottom: 6, border: `1px solid ${MC.border}` }}>
               <span style={{ flex: 1, fontSize: 13, color: MC.text, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{domain}</span>
               <button onClick={() => onUnblock(domain)}
                 style={{ background: "none", border: "1px solid rgba(224,82,82,0.35)", color: MC.red, fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: 12, padding: "5px 12px", borderRadius: 6, cursor: "pointer" }}>
@@ -699,7 +677,7 @@ function MobileBottomNav({ tab, onTab }) {
   return (
     <nav style={{
       display: "flex", flexShrink: 0,
-      background: MC.surf, borderTop: `1px solid ${MC.border}`,
+      background: MC.surface, borderTop: `1px solid ${MC.border}`,
       paddingBottom: "max(env(safe-area-inset-bottom, 0px), 10px)",
     }}>
       {tabs.map(({ id, label, Icon }) => (
@@ -816,6 +794,7 @@ export default function MobileApp({
                   onDislike={() => onDislike(article)}
                   onUnlike={() => onUnlike(article.id)}
                   onUndislike={() => onUndislike(article.id)}
+                  onBlock={() => onBlock(article.link)}
                 />
               ))
             )}
@@ -835,6 +814,7 @@ export default function MobileApp({
           onLike={onLike} onDislike={onDislike}
           onUnlike={onUnlike} onUndislike={onUndislike}
           onRegenerate={onRunDigest}
+          blocked={blocked} onBlock={onBlock}
         />
       )}
 

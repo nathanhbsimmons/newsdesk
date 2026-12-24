@@ -812,3 +812,25 @@ describe("MobileApp — digest card arrow function callbacks", () => {
     }
   });
 });
+
+describe("Blocking a domain", () => {
+  it("blocks the article's site from an expanded feed card", () => {
+    const onBlock = vi.fn();
+    render(<MobileApp {...makeProps({ onBlock, expandedId: ARTICLES[0].id })} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Block / }));
+    expect(onBlock).toHaveBeenCalledWith(ARTICLES[0].link);
+  });
+
+  it("does not offer blocking on collapsed cards, where it is easy to hit by accident", () => {
+    render(<MobileApp {...makeProps()} />);
+    expect(screen.queryByRole("button", { name: /^Block / })).not.toBeInTheDocument();
+  });
+
+  it("blocks from an expanded digest card", () => {
+    const onBlock = vi.fn();
+    render(<MobileApp {...makeProps({ onBlock, expandedId: ARTICLES[0].id, digest: [{ index: 1, reason: "r", article: ARTICLES[0] }] })} />);
+    fireEvent.click(screen.getByText("Digest"));
+    fireEvent.click(screen.getByRole("button", { name: /^Block / }));
+    expect(onBlock).toHaveBeenCalledWith(ARTICLES[0].link);
+  });
+});

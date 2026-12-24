@@ -1,17 +1,13 @@
-import { useState, useEffect, useRef } from "react";
-import { strip, ago, getDomain, shuffleArray, declusterBySource, hslToHex } from "./utils.js";
+import { useState, useEffect } from "react";
+import { ago, shuffleArray, declusterBySource } from "./utils.js";
+import { useSources } from "./hooks/useSources.js";
+import { useArticles } from "./hooks/useArticles.js";
+import { usePrefs } from "./hooks/usePrefs.js";
+import { useAI } from "./hooks/useAI.js";
 import { useVisibleArticles } from "./useVisibleArticles.js";
+import { C } from "./ui/theme.js";
+import { BlockIcon, SignalFull, SignalLow } from "./ui/icons.jsx";
 import MobileApp from "./MobileNewsDesk.jsx";
-
-const HSL_RE = /^hsl\((\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?)%,\s*(\d+(?:\.\d+)?)%\)$/i;
-
-// Older custom sources stored their color as an hsl() string, which breaks
-// the `${color}1a`-style alpha suffix used for badge/pill fills everywhere.
-function migrateSourceColor(src) {
-  const m = HSL_RE.exec(src.color || "");
-  if (!m) return src;
-  return { ...src, color: hslToHex(parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])) };
-}
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(
@@ -25,61 +21,27 @@ function useIsMobile() {
   return isMobile;
 }
 
-const DEFAULT_SOURCES = [
-  { id: "tldr",       name: "TLDR",             url: "https://tldr.tech/rss",                                color: "#4FC3F7" },
-  { id: "platformer", name: "Platformer",        url: "https://www.platformer.news/feed",                     color: "#CE93D8" },
-  { id: "404media",   name: "404 Media",         url: "https://www.404media.co/rss/",                         color: "#EF5350" },
-  { id: "pragmatic",  name: "Pragmatic Eng.",    url: "https://newsletter.pragmaticengineer.com/feed",        color: "#FFA726" },
-  { id: "techmeme",   name: "Techmeme",          url: "https://www.techmeme.com/feed.xml",                    color: "#66BB6A" },
-  { id: "devto",      name: "Dev.to",            url: "https://dev.to/feed",                                  color: "#42A5F5" },
-];
-
-const K_DIS     = "nd-dismissed";
-const K_SRC     = "nd-sources";
-const K_ART     = "nd-articles";
-const K_PREFS   = "nd-prefs";
-const K_BLOCKED = "nd-blocked";
-
-const C = {
-  bg:      "#0b0d12",
-  surface: "#12151c",
-  border:  "#1e2230",
-  accent:  "#e8874b",
-  muted:   "#4a5268",
-  text:    "#c8cdd8",
-  bright:  "#eef0f5",
-  red:     "#e05252",
-};
-
 export default function NewsDesk() {
-  const [sources, setSources]         = useState(DEFAULT_SOURCES);
-  const [articles, setArticles]       = useState([]);
-  const [dismissed, setDismissed]     = useState(new Set());
-  const [blocked, setBlocked]         = useState(new Set());
-  const [srcStatus, setSrcStatus]     = useState({});
-  const [fetching, setFetching]       = useState(true);
-  const [storageOk, setStorageOk]     = useState(false);
+  const { sources, ...sourceList } = useSources();
+  const { articles, srcStatus, fetching, refresh } = useArticles(sources);
+  const {
+    dismissed, dismiss, undismiss, clearAllDismissed,
+    blocked, blockDomain, unblockDomain,
+    prefs, likeArticle, dislikeArticle, unlikeArticle, undislikeArticle,
+  } = usePrefs();
+  const { summaries, summarizing, summaryErrors, summarize, digest, digestLoading, ...ai } = useAI();
+
   const [activeSrc, setActiveSrc]     = useState(null);
   const [showDismissed, setShowDismissed] = useState(false);
   const [showBlocked, setShowBlocked]   = useState(false);
   const [showDigest, setShowDigest]   = useState(false);
-  const [summaries, setSummaries]     = useState({});
-  const [summarizing, setSummarizing] = useState({});
-  const [summaryErrors, setSummaryErrors] = useState({});
   const [shuffledIds, setShuffledIds] = useState(null);
-  const [sourcesVersion, setSourcesVersion] = useState(0);
   const [expandedId, setExpandedId]   = useState(null);
   const [showAdd, setShowAdd]         = useState(false);
   const [newName, setNewName]         = useState("");
   const [newUrl, setNewUrl]           = useState("");
-  const [tick, setTick]               = useState(0);
-  const [digest, setDigest]           = useState(null);
-  const [digestLoading, setDigestLoading] = useState(false);
-  const [prefs, setPrefs]             = useState({ liked: [], disliked: [] });
   const [dragSrcId, setDragSrcId]     = useState(null);
   const [dragOverId, setDragOverId]   = useState(null);
-  // Uploading before a successful read could replace a list we never saw.
-  const serverRead = useRef(false);
 
   const { visible, allSources, countFor } = useVisibleArticles({
     articles, dismissed, blocked, activeSrc, showDismissed, shuffledIds,
@@ -105,255 +67,7 @@ export default function NewsDesk() {
     document.head.appendChild(style);
   }, []);
 
-  useEffect(() => {
-    try {
-      const d = localStorage.getItem(K_DIS);
-      if (d) setDismissed(new Set(JSON.parse(d)));
-    } catch {}
-    try {
-      const b = localStorage.getItem(K_BLOCKED);
-      if (b) setBlocked(new Set(JSON.parse(b)));
-    } catch {}
-    try {
-      const s = localStorage.getItem(K_SRC);
-      if (s) {
-        const parsed = JSON.parse(s).map(migrateSourceColor);
-        setSources(parsed);
-        localStorage.setItem(K_SRC, JSON.stringify(parsed));
-      }
-    } catch {}
-    try {
-      const a = localStorage.getItem(K_ART);
-      if (a) { setArticles(JSON.parse(a)); setFetching(false); }
-    } catch {}
-    try {
-      const p = localStorage.getItem(K_PREFS);
-      if (p) setPrefs(JSON.parse(p));
-    } catch {}
-    setStorageOk(true);
-  }, []);
-
-  // Sync sources from server on load (cross-device persistence)
-  useEffect(() => {
-    if (!storageOk) return;
-    fetch("/api/prefs")
-      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
-      .then(d => {
-        serverRead.current = true;
-        if (!d.data) {
-          // Server has no data yet — seed it from whatever is currently loaded
-          // (handles sources that existed before sync was introduced)
-          setSources(prev => {
-            fetch("/api/prefs", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ sources: prev }),
-            }).catch(() => {});
-            return prev;
-          });
-          return;
-        }
-        if (d.data.sources) {
-          // Full source list from server wins — apply it directly
-          const next = d.data.sources.map(migrateSourceColor);
-          setSources(next);
-          try { localStorage.setItem(K_SRC, JSON.stringify(next)); } catch {}
-          syncSourcesRemote(next);
-        } else if (d.data.sourceOrder) {
-          // Legacy: only order saved — reorder local sources to match
-          const order = d.data.sourceOrder;
-          setSources(prev => {
-            const map = new Map(prev.map(s => [s.id, s]));
-            const ordered = order.filter(id => map.has(id)).map(id => map.get(id));
-            const rest = prev.filter(s => !order.includes(s.id));
-            const next = [...ordered, ...rest].map(migrateSourceColor);
-            try { localStorage.setItem(K_SRC, JSON.stringify(next)); } catch {}
-            return next;
-          });
-        }
-      })
-      .catch(() => {});
-  }, [storageOk]);
-
-  const syncSourcesRemote = (next) => {
-    if (!serverRead.current) return;
-    fetch("/api/prefs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sources: next }),
-    }).catch(() => {});
-  };
-
-  useEffect(() => {
-    if (!storageOk) return;
-    let alive = true;
-    setFetching(true);
-    (async () => {
-      const allFresh = [];
-      await Promise.allSettled(sources.map(async (src) => {
-        try {
-          const r = await fetch(`/api/feed?url=${encodeURIComponent(src.url)}`);
-          const d = await r.json();
-          if (!alive) return;
-          if (d.status === "ok") {
-            (d.items || []).forEach(item => allFresh.push({
-              id:          `${src.id}::${item.guid || item.link}`,
-              sourceId:    src.id,
-              sourceName:  src.name,
-              sourceColor: src.color,
-              title:       strip(item.title),
-              link:        item.link,
-              excerpt:     strip(item.description).slice(0, 700),
-              content:     strip(item.description).slice(0, 2500),
-              pubDate:     item.pubDate,
-            }));
-            setSrcStatus(p => ({ ...p, [src.id]: "ok" }));
-          } else {
-            setSrcStatus(p => ({ ...p, [src.id]: "error" }));
-          }
-        } catch {
-          if (!alive) return;
-          setSrcStatus(p => ({ ...p, [src.id]: "error" }));
-        }
-      }));
-      if (!alive) return;
-      setArticles(prev => {
-        const map = new Map(prev.map(a => [a.id, a]));
-        allFresh.forEach(a => map.set(a.id, a));
-        const bySource = new Map();
-        for (const a of map.values()) {
-          if (!bySource.has(a.sourceId)) bySource.set(a.sourceId, []);
-          bySource.get(a.sourceId).push(a);
-        }
-        const merged = [];
-        for (const bucket of bySource.values()) {
-          bucket.sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate));
-          merged.push(...bucket.slice(0, 25));
-        }
-        merged.sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate));
-        try { localStorage.setItem(K_ART, JSON.stringify(merged)); } catch {}
-        return merged;
-      });
-      setFetching(false);
-    })();
-    return () => { alive = false; };
-  }, [sources, tick, storageOk]);
-
-  const dismiss = (id) => {
-    const next = new Set([...dismissed, id]);
-    setDismissed(next);
-    try { localStorage.setItem(K_DIS, JSON.stringify([...next])); } catch {}
-  };
-
-  const undismiss = (id) => {
-    const next = new Set([...dismissed]); next.delete(id);
-    setDismissed(next);
-    try { localStorage.setItem(K_DIS, JSON.stringify([...next])); } catch {}
-  };
-
-  const blockDomain = (link) => {
-    const domain = getDomain(link);
-    if (!domain) return;
-    const next = new Set([...blocked, domain]);
-    setBlocked(next);
-    try { localStorage.setItem(K_BLOCKED, JSON.stringify([...next])); } catch {}
-  };
-
-  const unblockDomain = (domain) => {
-    const next = new Set([...blocked]);
-    next.delete(domain);
-    setBlocked(next);
-    try { localStorage.setItem(K_BLOCKED, JSON.stringify([...next])); } catch {}
-  };
-
-  const clearAllDismissed = () => {
-    setDismissed(new Set());
-    try { localStorage.setItem(K_DIS, JSON.stringify([])); } catch {}
-  };
-
-  const likeArticle = (article) => {
-    setPrefs(prev => {
-      const entry = { id: article.id, title: article.title, sourceName: article.sourceName, date: new Date().toISOString() };
-      const liked    = [entry, ...prev.liked.filter(a => a.id !== article.id)].slice(0, 50);
-      const disliked = prev.disliked.filter(a => a.id !== article.id);
-      const next = { liked, disliked };
-      try { localStorage.setItem(K_PREFS, JSON.stringify(next)); } catch {}
-      return next;
-    });
-  };
-
-  const dislikeArticle = (article) => {
-    setPrefs(prev => {
-      const entry = { id: article.id, title: article.title, sourceName: article.sourceName, date: new Date().toISOString() };
-      const disliked = [entry, ...prev.disliked.filter(a => a.id !== article.id)].slice(0, 50);
-      const liked    = prev.liked.filter(a => a.id !== article.id);
-      const next = { liked, disliked };
-      try { localStorage.setItem(K_PREFS, JSON.stringify(next)); } catch {}
-      return next;
-    });
-  };
-
-  const unlikeArticle = (id) => {
-    setPrefs(prev => {
-      const next = { ...prev, liked: prev.liked.filter(a => a.id !== id) };
-      try { localStorage.setItem(K_PREFS, JSON.stringify(next)); } catch {}
-      return next;
-    });
-  };
-
-  const undislikeArticle = (id) => {
-    setPrefs(prev => {
-      const next = { ...prev, disliked: prev.disliked.filter(a => a.id !== id) };
-      try { localStorage.setItem(K_PREFS, JSON.stringify(next)); } catch {}
-      return next;
-    });
-  };
-
-  const summarize = async (article) => {
-    setSummarizing(p => ({ ...p, [article.id]: true }));
-    setSummaryErrors(p => { const n = { ...p }; delete n[article.id]; return n; });
-    try {
-      const res = await fetch("/api/summarize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: article.title, content: article.content, link: article.link }),
-      });
-      const data = await res.json();
-      if (data.summary) {
-        setSummaries(p => ({ ...p, [article.id]: data.summary }));
-      } else {
-        setSummaryErrors(p => ({ ...p, [article.id]: data.error || "Failed to summarize." }));
-      }
-    } catch {
-      setSummaryErrors(p => ({ ...p, [article.id]: "Summary unavailable." }));
-    } finally {
-      setSummarizing(p => ({ ...p, [article.id]: false }));
-    }
-  };
-
-  const runDigest = async () => {
-    const unread = allSources;
-    if (unread.length === 0) return;
-    setDigestLoading(true);
-    setDigest(null);
-    try {
-      const res = await fetch("/api/digest", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ articles: unread, preferences: prefs }),
-      });
-      const data = await res.json();
-      const picks = (data.picks ?? []).map(p => ({
-        ...p,
-        article: unread[p.index - 1],
-      })).filter(p => p.article);
-      setDigest(picks);
-    } catch {
-      setDigest([]);
-    } finally {
-      setDigestLoading(false);
-    }
-  };
+  const runDigest = () => ai.runDigest(allSources, prefs);
 
   const openDigest = () => {
     setShowDigest(true);
@@ -363,42 +77,23 @@ export default function NewsDesk() {
     if (!digest && !digestLoading) runDigest();
   };
 
+  const refreshAll = () => {
+    refresh();
+    setShuffledIds(null);
+  };
+
   const addSource = () => {
     if (!newName.trim() || !newUrl.trim()) return;
-    const hue = (sources.length * 53 + 200) % 360;
-    const src = { id: `custom-${Date.now()}`, name: newName.trim(), url: newUrl.trim(), color: hslToHex(hue, 55, 65) };
-    const next = [...sources, src];
-    setSources(next);
-    try { localStorage.setItem(K_SRC, JSON.stringify(next)); } catch {}
-    syncSourcesRemote(next);
-    setNewName(""); setNewUrl(""); setShowAdd(false); setTick(t => t + 1);
-    setSourcesVersion(v => v + 1);
+    sourceList.addSource(newName.trim(), newUrl.trim());
+    setNewName(""); setNewUrl(""); setShowAdd(false);
+    setShuffledIds(null);
   };
 
   const removeSource = (id) => {
-    const next = sources.filter(s => s.id !== id);
-    setSources(next);
-    try { localStorage.setItem(K_SRC, JSON.stringify(next)); } catch {}
-    syncSourcesRemote(next);
+    sourceList.removeSource(id);
     if (activeSrc === id) setActiveSrc(null);
-    setSourcesVersion(v => v + 1);
+    setShuffledIds(null);
   };
-
-  const reorderSources = (fromId, toId) => {
-    if (!fromId || fromId === toId) return;
-    setSources(prev => {
-      const next = [...prev];
-      const fi = next.findIndex(s => s.id === fromId);
-      const ti = next.findIndex(s => s.id === toId);
-      if (fi < 0 || ti < 0) return prev;
-      next.splice(ti, 0, next.splice(fi, 1)[0]);
-      try { localStorage.setItem(K_SRC, JSON.stringify(next)); } catch {}
-      syncSourcesRemote(next);
-      return next;
-    });
-  };
-
-  useEffect(() => { setShuffledIds(null); }, [sourcesVersion, tick]);
 
   const shuffle = () => {
     setShuffledIds(declusterBySource(shuffleArray(allSources)).map(a => a.id));
@@ -436,8 +131,8 @@ export default function NewsDesk() {
         prefs={prefs}
         onAddSource={addSource}
         onRemoveSource={removeSource}
-        onReorderSource={reorderSources}
-        onRefresh={() => setTick(t => t + 1)}
+        onReorderSource={sourceList.reorderSources}
+        onRefresh={refreshAll}
         onDismiss={dismiss}
         onUndismiss={undismiss}
         onBlock={blockDomain}
@@ -488,7 +183,7 @@ export default function NewsDesk() {
             <div
               key={src.id}
               onDragOver={e => { e.preventDefault(); setDragOverId(src.id); }}
-              onDrop={e => { e.preventDefault(); reorderSources(dragSrcId, src.id); setDragSrcId(null); setDragOverId(null); }}
+              onDrop={e => { e.preventDefault(); sourceList.reorderSources(dragSrcId, src.id); setDragSrcId(null); setDragOverId(null); }}
               onDragEnd={() => { setDragSrcId(null); setDragOverId(null); }}
               style={{
                 opacity: dragSrcId === src.id ? 0.35 : 1,
@@ -535,7 +230,7 @@ export default function NewsDesk() {
           ) : (
             <GhostBtn onClick={() => setShowAdd(true)} label="+ Add RSS source" />
           )}
-          <GhostBtn onClick={() => setTick(t => t + 1)} label="↻ Refresh all feeds" />
+          <GhostBtn onClick={refreshAll} label="↻ Refresh all feeds" />
         </div>
       </aside>
 
@@ -768,39 +463,6 @@ function DigestCard({ rank, pick, isExpanded, summary, isSummarizing, summaryErr
         </button>
       </div>
     </div>
-  );
-}
-
-function BlockIcon({ size = 12, color }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 14 14" fill="none"
-         stroke={color} strokeWidth="1.6" strokeLinecap="round"
-         style={{ display:"block", flexShrink:0 }}>
-      <circle cx="7" cy="7" r="5.8" />
-      <line x1="2.9" y1="2.9" x2="11.1" y2="11.1" />
-    </svg>
-  );
-}
-
-function SignalFull({ color }) {
-  return (
-    <svg width="16" height="13" viewBox="0 0 16 13" fill={color} style={{ display:"block" }}>
-      <rect x="0"    y="9" width="3"   height="4"  rx="0.5"/>
-      <rect x="4.5"  y="6" width="3"   height="7"  rx="0.5"/>
-      <rect x="9"    y="3" width="3"   height="10" rx="0.5"/>
-      <rect x="13.5" y="0" width="2.5" height="13" rx="0.5"/>
-    </svg>
-  );
-}
-
-function SignalLow({ color }) {
-  return (
-    <svg width="16" height="13" viewBox="0 0 16 13" style={{ display:"block" }}>
-      <rect x="0"    y="9" width="3"   height="4"  rx="0.5" fill={color}/>
-      <rect x="4.5"  y="6" width="3"   height="7"  rx="0.5" fill={color} opacity="0.2"/>
-      <rect x="9"    y="3" width="3"   height="10" rx="0.5" fill={color} opacity="0.2"/>
-      <rect x="13.5" y="0" width="2.5" height="13" rx="0.5" fill={color} opacity="0.2"/>
-    </svg>
   );
 }
 

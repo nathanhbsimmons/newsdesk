@@ -36,7 +36,7 @@ export default function AuthGate({ children }) {
   if (state === "checking") return null;
 
   const message = state === "unconfigured"
-    ? "Set APP_PASSWORD in the server's environment variables, then redeploy."
+    ? "Set APP_PASSWORD (at least 16 characters) in the server's environment variables, then redeploy."
     : error;
 
   return (
