@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import handler from "../../api/summarize.js";
+vi.mock("node:dns/promises", () => {
+  const lookup = async () => [{ address: "93.184.215.14", family: 4 }];
+  return { lookup, default: { lookup } };
+});
+
+import { handler } from "../../api/summarize.js";
 
 function makeRes() {
   const res = {};
@@ -217,6 +222,12 @@ describe("POST /api/summarize — fetchPageContent", () => {
     const res = makeRes();
     await handler(makeReq("POST", { title: "Unreachable", link: "https://example.com/flaky" }), res);
     expect(res.json.mock.calls[0][0].summary).toBe("This is a two-sentence summary.");
+  });
+
+  it("does not fetch a link to a private address", async () => {
+    fetch.mockResolvedValueOnce(ANTHROPIC_REPLY);
+    await handler(makeReq("POST", { title: "Test", link: "http://169.254.169.254/" }), makeRes());
+    expect(fetch.mock.calls.map(([u]) => u)).toEqual(["https://api.anthropic.com/v1/messages"]);
   });
 
   it("joins multiple non-sponsor article blocks from the page", async () => {
