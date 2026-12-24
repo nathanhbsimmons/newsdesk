@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { strip, ago, getDomain, isArticleVisible, shuffleArray, declusterBySource, orderArticles, hslToHex } from "./utils.js";
+import { strip, ago, getDomain, shuffleArray, declusterBySource, hslToHex } from "./utils.js";
+import { useVisibleArticles } from "./useVisibleArticles.js";
 import MobileApp from "./MobileNewsDesk.jsx";
 
 const HSL_RE = /^hsl\((\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?)%,\s*(\d+(?:\.\d+)?)%\)$/i;
@@ -90,6 +91,12 @@ export default function NewsDesk() {
   const savedSummaries = useRef([]); // [id, { text, at }] pairs, newest first
 
   const showNotice = (message, onUndo) => setNotice({ id: ++noticeId.current, message, onUndo });
+  // Uploading before a successful read could replace a list we never saw.
+  const serverRead = useRef(false);
+
+  const { visible, allSources, countFor } = useVisibleArticles({
+    articles, dismissed, blocked, activeSrc, showDismissed, shuffledIds,
+  });
 
   useEffect(() => {
     const link = document.createElement("link");
@@ -158,8 +165,9 @@ export default function NewsDesk() {
   useEffect(() => {
     if (!storageOk) return;
     fetch("/api/prefs")
-      .then(r => r.json())
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then(d => {
+        serverRead.current = true;
         if (!d.data) {
           // Server has no data yet — seed it from whatever is currently loaded
           // (handles sources that existed before sync was introduced)
@@ -196,6 +204,7 @@ export default function NewsDesk() {
   }, [storageOk]);
 
   const syncSourcesRemote = (next) => {
+    if (!serverRead.current) return;
     fetch("/api/prefs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -383,7 +392,7 @@ export default function NewsDesk() {
   };
 
   const runDigest = async () => {
-    const unread = articles.filter(a => isArticleVisible(a, { dismissed, blocked, activeSrc: null }));
+    const unread = allSources;
     if (unread.length === 0) {
       showNotice(fetching ? "Feeds are still loading" : "No unread articles to pick from");
       return;
@@ -472,17 +481,13 @@ export default function NewsDesk() {
     });
   };
 
-  const countFor = (id) =>
-    articles.filter(a => isArticleVisible(a, { dismissed, blocked, activeSrc: id })).length;
-
   useEffect(() => { setShuffledIds(null); }, [sourcesVersion]);
 
   // Only a refresh you ask for resets the shuffle; the automatic one keeps it.
   const refreshFeeds = () => { setShuffledIds(null); setTick(t => t + 1); };
 
-  const allSourcesVisible = articles.filter(a => isArticleVisible(a, { dismissed, blocked, activeSrc: null }));
   const shuffle = () => {
-    setShuffledIds(declusterBySource(shuffleArray(allSourcesVisible)).map(a => a.id));
+    setShuffledIds(declusterBySource(shuffleArray(allSources)).map(a => a.id));
   };
 
   const isMobile = useIsMobile();
@@ -537,11 +542,6 @@ export default function NewsDesk() {
       />
     );
   }
-
-  const filtered = articles.filter(a =>
-    showDismissed ? dismissed.has(a.id) : isArticleVisible(a, { dismissed, blocked, activeSrc })
-  );
-  const visible = (!activeSrc && !showDismissed) ? orderArticles(filtered, { shuffledIds }) : filtered;
 
   const likedIds    = new Set(prefs.liked.map(a => a.id));
   const dislikedIds = new Set(prefs.disliked.map(a => a.id));
@@ -821,6 +821,10 @@ function DigestCard({ rank, pick, isExpanded, summary, isSummarizing, summaryErr
         </div>
       )}
 
+      {summaryError && (
+        <div role="alert" style={{ padding:"0 16px 8px", fontSize:11, color:C.red, lineHeight:1.5 }}>{summaryError}</div>
+      )}
+
       <div style={{ padding:"6px 16px 12px", display:"flex", gap:6, alignItems:"center" }}>
         <a href={article.link} target="_blank" rel="noreferrer"
           onMouseEnter={() => setBtnHov("read")} onMouseLeave={() => setBtnHov(null)}
@@ -1053,6 +1057,10 @@ function ArticleCard({ article, isDismissed, isExpanded, summary, isSummarizing,
           <div style={{ fontSize:9, color:"#e8874b", textTransform:"uppercase", letterSpacing:"0.14em", marginBottom:5 }}>▸ AI Summary</div>
           <div style={{ fontSize:12, color:"#c8cdd8", lineHeight:1.7 }}>{summary}</div>
         </div>
+      )}
+
+      {summaryError && (
+        <div role="alert" style={{ padding:"0 16px 8px", fontSize:11, color:C.red, lineHeight:1.5 }}>{summaryError}</div>
       )}
 
       <div style={{ padding:"6px 16px 12px", display:"flex", gap:6, alignItems:"center" }}>

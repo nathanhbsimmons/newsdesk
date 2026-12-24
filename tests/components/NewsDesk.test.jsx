@@ -474,17 +474,17 @@ describe("AI Summary", () => {
     await screen.findByText("Incredible insight here.");
   });
 
-  it("removes that card's AI button after completion", async () => {
+  it("removes only that article's summary button after completion", async () => {
     vi.stubGlobal("fetch", setupFetch({ summarizeResponse: summaryOk() }));
     render(<NewsDesk />);
     await waitForArticles();
     const before = screen.getAllByText("✦ AI Summary").length;
     fireEvent.click(screen.getAllByText("✦ AI Summary")[0]);
     await screen.findByText("AI summary text.");
-    expect(screen.getAllByText("✦ AI Summary").length).toBe(before - 1);
+    expect(screen.getAllByText("✦ AI Summary")).toHaveLength(before - 1);
   });
 
-  it("offers Retry on fetch error", async () => {
+  it("shows 'Summary unavailable.' on fetch error", async () => {
     vi.stubGlobal("fetch", vi.fn((url) => {
       if (url === "/api/summarize") return Promise.reject(new Error("net fail"));
       return Promise.resolve(feedOk());
@@ -492,7 +492,36 @@ describe("AI Summary", () => {
     render(<NewsDesk />);
     await waitForArticles();
     fireEvent.click(screen.getAllByText("✦ AI Summary")[0]);
-    await screen.findByText("⚠ Retry");
+    await screen.findByText("Summary unavailable.");
+  });
+
+  it("shows the server's reason when summarizing fails, and clears it on a successful retry", async () => {
+    const replies = [
+      { ok: false, json: () => Promise.resolve({ error: "Credit balance is too low" }) },
+      summaryOk("Worked the second time."),
+    ];
+    const base = setupFetch();
+    vi.stubGlobal("fetch", vi.fn((url, opts) =>
+      url === "/api/summarize" ? Promise.resolve(replies.shift()) : base(url, opts)));
+    render(<NewsDesk />);
+    await waitForArticles();
+    fireEvent.click(screen.getAllByText("✦ AI Summary")[0]);
+    await screen.findByText("Credit balance is too low");
+    fireEvent.click(screen.getByText("⚠ Retry"));
+    await screen.findByText("Worked the second time.");
+    expect(screen.queryByText("Credit balance is too low")).not.toBeInTheDocument();
+  });
+
+  it("shows the reason on digest cards too", async () => {
+    const base = setupFetch({ digestPicks: [{ index: 1, reason: "Great pick" }] });
+    vi.stubGlobal("fetch", vi.fn((url, opts) =>
+      url === "/api/summarize" ? Promise.reject(new Error("net fail")) : base(url, opts)));
+    render(<NewsDesk />);
+    await waitForArticles();
+    fireEvent.click(within(sidebarNav()).getByText("✦ Top 5 Digest"));
+    await screen.findByText("Great pick");
+    fireEvent.click(screen.getByText("✦ AI Summary"));
+    await screen.findByText("Summary unavailable.");
   });
 });
 
@@ -534,6 +563,26 @@ describe("Server sync", () => {
       const postCalls = fetch.mock.calls.filter(([u, o]) => u === "/api/prefs" && o?.method === "POST");
       expect(postCalls.length).toBeGreaterThan(0);
     });
+  });
+
+  // A failed read must never be mistaken for "nothing saved yet": uploading this
+  // device's list would replace the real one.
+  it.each([
+    ["an error reply", () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ status: "error" }) })],
+    ["a signed-out reply", () => Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({ error: "Not signed in" }) })],
+    ["a network failure", () => Promise.reject(new Error("offline"))],
+  ])("never uploads sources after %s, even when one is added", async (_name, failedRead) => {
+    const base = setupFetch();
+    vi.stubGlobal("fetch", vi.fn((url, opts) =>
+      url === "/api/prefs" && opts?.method !== "POST" ? failedRead() : base(url, opts)));
+    render(<NewsDesk />);
+    await waitForArticles();
+    fireEvent.click(screen.getByText("+ Add RSS source"));
+    fireEvent.change(screen.getByPlaceholderText("Source name"), { target: { value: "Local Only" } });
+    fireEvent.change(screen.getByPlaceholderText("RSS feed URL"), { target: { value: "https://local.example/rss" } });
+    fireEvent.click(screen.getByText("Add feed"));
+    await within(sidebarNav()).findByText("Local Only");
+    expect(fetch.mock.calls.filter(([u, o]) => u === "/api/prefs" && o?.method === "POST")).toHaveLength(0);
   });
 
   it("reorders sources when server returns legacy sourceOrder", async () => {
@@ -1489,5 +1538,45 @@ describe("Article filter branch coverage", () => {
     fireEvent.click(platformerLabel.parentElement);
     await new Promise(r => setTimeout(r, 50));
     expect(nav).toBeInTheDocument();
+  });
+});
+
+// ── One filter everywhere ─────────────────────────────────────────────────────
+
+describe("Hidden articles stay hidden everywhere", () => {
+  const desktopWidth = window.innerWidth;
+  afterEach(() => { window.innerWidth = desktopWidth; });
+
+  const MIXED = [
+    ITEMS[0],
+    { ...ITEMS[1], title: "Paywalled Item", link: "https://www.bloomberg.com/1", guid: "paywalled" },
+    { ...ITEMS[1], title: "Привет мир", link: "https://example.com/ru", guid: "foreign" },
+    { ...ITEMS[1], title: "Blocked Item", link: "https://spam.example/1", guid: "blocked" },
+  ];
+  const hidden = ["Paywalled Item", "Привет мир", "Blocked Item"];
+
+  beforeEach(() => {
+    localStorage.setItem("nd-blocked", JSON.stringify(["spam.example"]));
+    vi.stubGlobal("fetch", setupFetch({ feedResponse: feedOk(MIXED), digestPicks: [{ index: 1, reason: "Great pick" }] }));
+  });
+
+  it("on mobile, where the unread badge matches the list", async () => {
+    window.innerWidth = 375;
+    render(<NewsDesk />);
+    await waitForArticles();
+    hidden.forEach(title => expect(screen.queryByText(title)).not.toBeInTheDocument());
+    const shown = screen.getAllByText("Test Article Alpha").length;
+    await screen.findByText(`${shown} unread`);
+  });
+
+  it("in the articles sent to the digest, whose picks still map to the right article", async () => {
+    render(<NewsDesk />);
+    await waitForArticles();
+    fireEvent.click(within(sidebarNav()).getByText("✦ Top 5 Digest"));
+    await screen.findByText("Great pick");
+    const [, opts] = fetch.mock.calls.find(([u]) => u === "/api/digest");
+    const sent = JSON.parse(opts.body).articles.map(a => a.title);
+    expect(new Set(sent)).toEqual(new Set(["Test Article Alpha"]));
+    expect(screen.getByText("Test Article Alpha")).toBeInTheDocument();
   });
 });

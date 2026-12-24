@@ -1,3 +1,6 @@
+import { withAuth } from "../server/auth.js";
+import { safeFetch } from "../server/safeFetch.js";
+
 function stripHtml(html) {
   return html
     .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
@@ -15,7 +18,7 @@ function stripHtml(html) {
 
 async function fetchPageContent(link) {
   try {
-    const r = await fetch(link, {
+    const r = await safeFetch(link, {
       headers: { "User-Agent": "NewsDesk/1.0" },
       signal: AbortSignal.timeout(8000),
     });
@@ -42,7 +45,7 @@ async function fetchPageContent(link) {
   }
 }
 
-export default async function handler(req, res) {
+export async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }
@@ -98,3 +101,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: "Internal server error" });
   }
 }
+
+export default withAuth(handler);

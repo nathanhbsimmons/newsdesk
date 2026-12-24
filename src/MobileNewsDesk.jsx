@@ -3,7 +3,8 @@
 // All state + handlers are passed in as props from the parent NewsDesk component.
 
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { ago, getDomain, isArticleVisible, orderArticles, buildObsidianClipUrl } from "./utils.js";
+import { ago, getDomain, buildObsidianClipUrl } from "./utils.js";
+import { useVisibleArticles } from "./useVisibleArticles.js";
 import { MC, TYPE } from "./mobileTheme.js";
 import { NoticeBar, ActionSheet } from "./MobileOverlays.jsx";
 
@@ -212,6 +213,12 @@ function MobileSourcePills({ sources, activeSrc, showDismissed, countFor, onSele
 function CardActions({ isDismissed, summary, isSummarizing, summaryError, isLiked, isDisliked,
                        onSummarize, onUndismiss, onMore, onLike, onDislike, onUnlike, onUndislike }) {
   return (
+    <>
+    {summaryError && (
+      <div role="alert" style={{ padding: "0 16px 6px", fontSize: TYPE.meta, color: MC.red, lineHeight: 1.5, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+        {summaryError}
+      </div>
+    )}
     <div style={{ display: "flex", alignItems: "center", padding: "0 4px 6px 13px" }}>
       {!summary && (
         // A 32px capsule centred in a 44px tap target.
@@ -257,6 +264,7 @@ function CardActions({ isDismissed, summary, isSummarizing, summaryError, isLike
         </button>
       )}
     </div>
+    </>
   );
 }
 
@@ -794,10 +802,9 @@ export default function MobileApp({
     sheetOpener.current?.focus({ preventScroll: true });
   };
 
-  const filtered = articles.filter(a =>
-    showDismissed ? dismissed.has(a.id) : isArticleVisible(a, { dismissed, blocked, activeSrc })
-  );
-  const visible = (!activeSrc && !showDismissed) ? orderArticles(filtered, { shuffledIds }) : filtered;
+  const { visible } = useVisibleArticles({
+    articles, dismissed, blocked, activeSrc, showDismissed, shuffledIds,
+  });
 
   return (
     <div style={{

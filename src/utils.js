@@ -53,6 +53,10 @@ export const ago = (d) => {
   return `${Math.floor(s / 86400)}d ago`;
 };
 
+export const getDomain = (url) => {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return null; }
+};
+
 export const DAY_MS = 86_400_000;
 export const ALL_SOURCES_WINDOW_DAYS = 14;
 export const SINGLE_SOURCE_WINDOW_DAYS = 30;
@@ -62,24 +66,6 @@ export function isWithinWindow(pubDate, activeSrc) {
   const t = new Date(pubDate).getTime();
   if (Number.isNaN(t)) return true; // fail-open on unparsable dates
   return t >= Date.now() - days * DAY_MS;
-}
-
-export const getDomain = (url) => {
-  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return null; }
-};
-
-const PAYWALL_DOMAINS = ["bloomberg.com"];
-const isPaywalled = (a) => PAYWALL_DOMAINS.some(d => (a.link || "").includes(d));
-
-// The one definition of "unread and worth showing". Lists, unread counts,
-// shuffle and the digest all use it, so they can't disagree.
-export function isArticleVisible(article, { dismissed, blocked, activeSrc }) {
-  if (dismissed.has(article.id)) return false;
-  if (blocked.has(getDomain(article.link))) return false;
-  if (isPaywalled(article)) return false;
-  if (!isEnglish(article.title + " " + (article.excerpt || ""))) return false;
-  if (activeSrc && article.sourceId !== activeSrc) return false;
-  return isWithinWindow(article.pubDate, activeSrc);
 }
 
 export function shuffleArray(items) {

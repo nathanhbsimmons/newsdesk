@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import handler from "../../api/digest.js";
+import { handler } from "../../api/digest.js";
 
 function makeRes() {
   const res = {};
@@ -240,6 +240,14 @@ describe("POST /api/digest — Anthropic proxy", () => {
     expect(body.system).toBeTruthy();
     expect(typeof body.system).toBe("string");
     expect(body.system.length).toBeGreaterThan(100);
+  });
+
+  it("curates for the reader described in DIGEST_PROFILE", async () => {
+    process.env.DIGEST_PROFILE = "Collects antique barometers.";
+    fetch.mockResolvedValueOnce(anthropicOk("[]"));
+    await handler(makeReq("POST", { articles: ARTICLES }), makeRes());
+    delete process.env.DIGEST_PROFILE;
+    expect(JSON.parse(fetch.mock.calls[0][1].body).system).toContain("Collects antique barometers.");
   });
 
   it("includes only liked when no dislikes provided", async () => {

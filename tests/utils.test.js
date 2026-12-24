@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { strip, ago, isEnglish, isWithinWindow, declusterBySource, orderArticles, buildObsidianClipUrl, hslToHex, isArticleVisible, DAY_MS } from "../src/utils.js";
+import { strip, ago, isEnglish, isWithinWindow, declusterBySource, orderArticles, buildObsidianClipUrl, hslToHex } from "../src/utils.js";
 
 describe("strip()", () => {
   it("removes single HTML tag", () => {
@@ -321,38 +321,5 @@ describe("hslToHex()", () => {
   it("always returns a 6-digit hex string usable with an alpha suffix", () => {
     const hex = hslToHex(203, 55, 65);
     expect(hex).toMatch(/^#[0-9a-f]{6}$/);
-  });
-});
-
-describe("isArticleVisible", () => {
-  const daysAgo = (n) => new Date(Date.now() - n * DAY_MS).toISOString();
-  const article = (over = {}) => ({
-    id: "a1", sourceId: "s1", title: "Plain title", excerpt: "Plain excerpt",
-    link: "https://www.example.com/x", pubDate: daysAgo(1), ...over,
-  });
-  const visible = (a, over = {}) =>
-    isArticleVisible(a, { dismissed: new Set(), blocked: new Set(), activeSrc: null, ...over });
-
-  it("shows an ordinary recent article", () => {
-    expect(visible(article())).toBe(true);
-  });
-  it("hides dismissed articles", () => {
-    expect(visible(article(), { dismissed: new Set(["a1"]) })).toBe(false);
-  });
-  it("hides articles from blocked domains", () => {
-    expect(visible(article(), { blocked: new Set(["example.com"]) })).toBe(false);
-  });
-  it("hides paywalled articles", () => {
-    expect(visible(article({ link: "https://www.bloomberg.com/x" }))).toBe(false);
-  });
-  it("hides non-English articles", () => {
-    expect(visible(article({ title: "Новости дня" }))).toBe(false);
-  });
-  it("hides other sources when one is active", () => {
-    expect(visible(article(), { activeSrc: "s2" })).toBe(false);
-  });
-  it("allows older articles only inside their own source", () => {
-    expect(visible(article({ pubDate: daysAgo(15) }))).toBe(false);
-    expect(visible(article({ pubDate: daysAgo(15) }), { activeSrc: "s1" })).toBe(true);
   });
 });
