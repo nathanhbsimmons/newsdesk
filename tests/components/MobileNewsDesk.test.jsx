@@ -262,16 +262,11 @@ describe("MobileApp — feed tab (default)", () => {
     expect(screen.getAllByText("⚠ Retry").length).toBeGreaterThan(0);
   });
 
-  it("calls setExpandedId when article title area is clicked", () => {
+  it("expands a card with the Expand button", () => {
     const setExpandedId = vi.fn();
     render(<MobileApp {...makeProps({ setExpandedId })} />);
-    // Article header is a div wrapping the title with onClick=onToggle
-    const title = screen.getByText("Mobile Article One");
-    // Walk up to the clickable header div (has cursor:pointer, is a direct parent)
-    let el = title.parentElement;
-    while (el && !el.style?.cursor?.includes("pointer")) el = el.parentElement;
-    if (el) fireEvent.click(el);
-    expect(setExpandedId).toHaveBeenCalled();
+    fireEvent.click(screen.getAllByLabelText("Expand")[0]);
+    expect(setExpandedId).toHaveBeenCalledWith("tldr::a1");
   });
 
   it("calls onLike when like button is clicked", () => {
@@ -498,15 +493,12 @@ describe("MobileApp — digest tab", () => {
     expect(screen.getByText("Mobile Article One")).toBeInTheDocument();
   });
 
-  it("clicking a digest card header calls setExpandedId (onToggle)", () => {
+  it("expands a digest card with the Expand button", () => {
     const setExpandedId = vi.fn();
-    const digest = [{ index: 1, reason: "Top pick", article: ARTICLES[0] }];
-    render(<MobileApp {...makeProps({ digest, digestLoading: false, setExpandedId })} />);
+    render(<MobileApp {...makeProps({ setExpandedId, digest: [{ index: 1, reason: "Pick", article: ARTICLES[0] }] })} />);
     fireEvent.click(screen.getByText("Digest"));
-    const title = screen.getByText("Mobile Article One");
-    // Click the title — event bubbles to the header div with onClick=onToggle
-    fireEvent.click(title);
-    expect(setExpandedId).toHaveBeenCalled();
+    fireEvent.click(screen.getAllByLabelText("Expand")[0]);
+    expect(setExpandedId).toHaveBeenCalledWith("tldr::a1");
   });
 
   it("swiping right on a digest card calls onDismiss", () => {
@@ -626,14 +618,14 @@ describe("MobileApp — expanded state and excerpt/summary coverage", () => {
   const DIGEST_WITH_EXCERPT = [{ index: 1, reason: "Has excerpt", article: ARTICLES[0] }];
   const DIGEST_NO_EXCERPT   = [{ index: 1, reason: "No excerpt",  article: ARTICLE_NO_EXCERPT }];
 
-  it("shows ▲ toggle icon when digest card is expanded (isExpanded=true branch)", () => {
+  it("shows the Collapse button when digest card is expanded (isExpanded=true branch)", () => {
     render(<MobileApp {...makeProps({
       digest: DIGEST_WITH_EXCERPT,
       digestLoading: false,
       expandedId: ARTICLES[0].id,
     })} />);
     fireEvent.click(screen.getByText("Digest"));
-    expect(screen.getByText("▲")).toBeInTheDocument();
+    expect(screen.getByLabelText("Collapse")).toHaveAttribute("aria-expanded", "true");
   });
 
   it("renders expanded digest card with excerpt (isExpanded && article.excerpt truthy branch)", () => {
@@ -679,24 +671,18 @@ describe("MobileApp — expanded state and excerpt/summary coverage", () => {
     expect(screen.getByText("Pick two")).toBeInTheDocument();
   });
 
-  it("collapses expanded feed article when same article header is clicked again", () => {
+  it("collapses an expanded feed card", () => {
     const setExpandedId = vi.fn();
-    render(<MobileApp {...makeProps({ expandedId: ARTICLES[0].id, setExpandedId })} />);
-    fireEvent.click(screen.getByText("Mobile Article One"));
+    render(<MobileApp {...makeProps({ setExpandedId, expandedId: ARTICLES[0].id })} />);
+    fireEvent.click(screen.getAllByLabelText("Collapse")[0]);
     expect(setExpandedId).toHaveBeenCalledWith(null);
   });
 
-  it("collapses expanded digest card when same header is clicked again", () => {
+  it("collapses an expanded digest card", () => {
     const setExpandedId = vi.fn();
-    const digest = [{ index: 1, reason: "Collapse test", article: ARTICLES[0] }];
-    render(<MobileApp {...makeProps({
-      digest,
-      digestLoading: false,
-      expandedId: ARTICLES[0].id,
-      setExpandedId,
-    })} />);
+    render(<MobileApp {...makeProps({ setExpandedId, digest: [{ index: 1, reason: "Pick", article: ARTICLES[0] }], expandedId: ARTICLES[0].id })} />);
     fireEvent.click(screen.getByText("Digest"));
-    fireEvent.click(screen.getByText("Mobile Article One"));
+    fireEvent.click(screen.getAllByLabelText("Collapse")[0]);
     expect(setExpandedId).toHaveBeenCalledWith(null);
   });
 });
@@ -866,5 +852,74 @@ describe("MobileApp — icons and colour roles", () => {
     render(<MobileApp {...makeProps()} />);
     expect(screen.getByText("Feed").closest("button")).toHaveAttribute("aria-current", "page");
     expect(screen.getByText("Digest").closest("button")).not.toHaveAttribute("aria-current");
+  });
+});
+
+// ── Opening articles and the action sheet ─────────────────────────────────────
+
+describe("MobileApp — headline link", () => {
+  const link = () => screen.getByRole("link", { name: "Mobile Article One" });
+
+  it("opens the article from the headline, with no separate Read button", () => {
+    render(<MobileApp {...makeProps()} />);
+    expect(link()).toHaveAttribute("href", "https://example.com/m1");
+    expect(link()).toHaveAttribute("target", "_blank");
+    expect(screen.queryByText(/Read/)).not.toBeInTheDocument();
+  });
+
+  it("does the same on digest cards", () => {
+    render(<MobileApp {...makeProps({ digest: [{ index: 1, reason: "Pick", article: ARTICLES[0] }] })} />);
+    fireEvent.click(screen.getByText("Digest"));
+    expect(link()).toHaveAttribute("href", "https://example.com/m1");
+    expect(screen.queryByText(/Read/)).not.toBeInTheDocument();
+  });
+
+  it("does not open the article when a swipe starts on the headline", () => {
+    render(<MobileApp {...makeProps()} />);
+    fireEvent.touchStart(link(), { touches: [{ clientX: 0, clientY: 0 }] });
+    fireEvent.touchMove(link(), { touches: [{ clientX: 60, clientY: 0 }] });
+    fireEvent.touchEnd(link());
+    expect(fireEvent.click(link())).toBe(false); // false = default prevented
+  });
+
+  it("still opens on a plain tap, including one after an abandoned swipe", () => {
+    render(<MobileApp {...makeProps()} />);
+    fireEvent.touchStart(link(), { touches: [{ clientX: 0, clientY: 0 }] });
+    fireEvent.touchMove(link(), { touches: [{ clientX: 60, clientY: 0 }] });
+    fireEvent.touchEnd(link());
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(fireEvent.click(link())).toBe(true);
+  });
+});
+
+describe("MobileApp — action sheet", () => {
+  it("dismisses from the sheet and closes it", () => {
+    const onDismiss = vi.fn();
+    render(<MobileApp {...makeProps({ onDismiss })} />);
+    fireEvent.click(screen.getAllByLabelText("More actions")[0]);
+    fireEvent.click(within(screen.getByRole("dialog")).getByText("Dismiss"));
+    expect(onDismiss).toHaveBeenCalledWith("tldr::a1");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("blocks the article's domain", () => {
+    const onBlock = vi.fn();
+    render(<MobileApp {...makeProps({ onBlock })} />);
+    fireEvent.click(screen.getAllByLabelText("More actions")[0]);
+    fireEvent.click(screen.getByText("Block example.com"));
+    expect(onBlock).toHaveBeenCalledWith("https://example.com/m1");
+  });
+
+  it("returns focus to the button that opened it", () => {
+    render(<MobileApp {...makeProps()} />);
+    const more = screen.getAllByLabelText("More actions")[0];
+    fireEvent.click(more);
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(more).toHaveFocus();
+  });
+
+  it("is not offered on dismissed cards", () => {
+    render(<MobileApp {...makeProps({ showDismissed: true, dismissed: new Set(["tldr::a1"]) })} />);
+    expect(screen.queryByLabelText("More actions")).not.toBeInTheDocument();
   });
 });

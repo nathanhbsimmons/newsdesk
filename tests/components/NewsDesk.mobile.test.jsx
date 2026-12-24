@@ -123,3 +123,29 @@ describe("Undo", () => {
     expect(stored("nd-dismissed")).toEqual(["one::https://alpha.test/1"]);
   });
 });
+
+describe("Blocking", () => {
+  it("hides the domain's articles, and Undo brings them back", async () => {
+    render(<NewsDesk />);
+    await screen.findByText("Alpha Story");
+    fireEvent.click(screen.getAllByLabelText("More actions")[0]);
+    fireEvent.click(screen.getByText("Block alpha.test"));
+    expect(screen.queryByText("Alpha Story")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Blocked alpha.test");
+    fireEvent.click(screen.getByText("Undo"));
+    expect(screen.getByText("Alpha Story")).toBeInTheDocument();
+    expect(stored("nd-blocked")).toEqual([]);
+  });
+});
+
+describe("Blocking from the digest", () => {
+  it("removes the pick from the digest too", async () => {
+    render(<NewsDesk />);
+    await screen.findByText("Alpha Story");
+    fireEvent.click(screen.getByText("Digest"));
+    await screen.findByText("Worth it");
+    fireEvent.click(screen.getByLabelText("More actions"));
+    fireEvent.click(screen.getByText("Block alpha.test"));
+    expect(screen.queryByText("Worth it")).not.toBeInTheDocument();
+  });
+});

@@ -250,19 +250,20 @@ export default function NewsDesk() {
     showNotice("Dismissed", () => undismiss(id));
   };
 
+  const updateBlocked = (change) => setBlocked(prev => {
+    const next = new Set(prev);
+    change(next);
+    try { localStorage.setItem(K_BLOCKED, JSON.stringify([...next])); } catch {}
+    return next;
+  });
+
+  const unblockDomain = (domain) => updateBlocked(next => next.delete(domain));
+
   const blockDomain = (link) => {
     const domain = getDomain(link);
     if (!domain) return;
-    const next = new Set([...blocked, domain]);
-    setBlocked(next);
-    try { localStorage.setItem(K_BLOCKED, JSON.stringify([...next])); } catch {}
-  };
-
-  const unblockDomain = (domain) => {
-    const next = new Set([...blocked]);
-    next.delete(domain);
-    setBlocked(next);
-    try { localStorage.setItem(K_BLOCKED, JSON.stringify([...next])); } catch {}
+    updateBlocked(next => next.add(domain));
+    showNotice(`Blocked ${domain}`, () => unblockDomain(domain));
   };
 
   const clearAllDismissed = () => {
