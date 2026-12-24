@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from "react";
-import { ago, getDomain, shuffleArray, declusterBySource } from "./utils.js";
+import { getDomain, shuffleArray, declusterBySource } from "./utils.js";
 import { useSources } from "./hooks/useSources.js";
 import { useArticles } from "./hooks/useArticles.js";
 import { usePrefs } from "./hooks/usePrefs.js";
 import { useAI } from "./hooks/useAI.js";
 import { useVisibleArticles } from "./useVisibleArticles.js";
+import DesktopApp from "./DesktopNewsDesk.jsx";
 import MobileApp from "./MobileNewsDesk.jsx";
 
 function useIsMobile() {
@@ -18,17 +19,6 @@ function useIsMobile() {
   }, []);
   return isMobile;
 }
-
-const C = {
-  bg:      "#0b0d12",
-  surface: "#12151c",
-  border:  "#1e2230",
-  accent:  "#e8874b",
-  muted:   "#4a5268",
-  text:    "#c8cdd8",
-  bright:  "#eef0f5",
-  red:     "#e05252",
-};
 
 export default function NewsDesk() {
   const [notice, setNotice] = useState(null);
@@ -56,8 +46,6 @@ export default function NewsDesk() {
   const [showAdd, setShowAdd]         = useState(false);
   const [newName, setNewName]         = useState("");
   const [newUrl, setNewUrl]           = useState("");
-  const [dragSrcId, setDragSrcId]     = useState(null);
-  const [dragOverId, setDragOverId]   = useState(null);
 
   const { visible, allSources, countFor } = useVisibleArticles({
     articles, dismissed, blocked, activeSrc, showDismissed, shuffledIds,
@@ -107,14 +95,6 @@ export default function NewsDesk() {
     else showNotice(fetching ? "Feeds are still loading" : "No unread articles to pick from");
   };
 
-  const openDigest = () => {
-    setShowDigest(true);
-    setActiveSrc(null);
-    setShowDismissed(false);
-    setShowBlocked(false);
-    if (!digest && !digestLoading) runDigest();
-  };
-
   const addSource = () => {
     if (!newName.trim() || !newUrl.trim()) return;
     sourceList.addSource(newName.trim(), newUrl.trim());
@@ -142,659 +122,48 @@ export default function NewsDesk() {
     setShuffledIds(declusterBySource(shuffleArray(allSources)).map(a => a.id));
   };
 
-  const isMobile = useIsMobile();
-  if (isMobile) {
+  const layoutProps = {
+    sources, articles, dismissed, blocked, srcStatus, fetching, activeSrc, setActiveSrc,
+    showDismissed, setShowDismissed, summaries, summarizing, summaryErrors, expandedId,
+    setExpandedId, showAdd, setShowAdd, newName, setNewName, newUrl, setNewUrl, digest,
+    digestLoading, prefs, countFor, digestCreatedAt,
+    onShuffle: shuffle,
+    onAddSource: addSource,
+    onRemoveSource: removeSource,
+    onReorderSource: sourceList.reorderSources,
+    onRefresh: refreshFeeds,
+    onDismiss: dismiss,
+    onUndismiss: undismiss,
+    onBlock: blockDomain,
+    onUnblock: unblockDomain,
+    onClearDismissed: clearAllDismissed,
+    onLike: likeArticle,
+    onDislike: dislikeArticle,
+    onUnlike: unlikeArticle,
+    onUndislike: undislikeArticle,
+    onSummarize: summarize,
+    onRunDigest: runDigest,
+  };
+
+  if (useIsMobile()) {
     return (
       <MobileApp
-        sources={sources}
-        articles={articles}
-        dismissed={dismissed}
-        blocked={blocked}
-        srcStatus={srcStatus}
-        fetching={fetching}
-        activeSrc={activeSrc}
-        setActiveSrc={setActiveSrc}
-        showDismissed={showDismissed}
-        setShowDismissed={setShowDismissed}
-        summaries={summaries}
-        summarizing={summarizing}
-        summaryErrors={summaryErrors}
+        {...layoutProps}
         shuffledIds={shuffledIds}
-        onShuffle={shuffle}
-        expandedId={expandedId}
-        setExpandedId={setExpandedId}
-        showAdd={showAdd}
-        setShowAdd={setShowAdd}
-        newName={newName}
-        setNewName={setNewName}
-        newUrl={newUrl}
-        setNewUrl={setNewUrl}
-        digest={digest}
-        digestLoading={digestLoading}
-        prefs={prefs}
-        onAddSource={addSource}
-        onRemoveSource={removeSource}
-        onReorderSource={sourceList.reorderSources}
-        onRefresh={refreshFeeds}
-        onDismiss={dismiss}
-        onUndismiss={undismiss}
-        onBlock={blockDomain}
-        onUnblock={unblockDomain}
-        onClearDismissed={clearAllDismissed}
-        onLike={likeArticle}
-        onDislike={dislikeArticle}
-        onUnlike={unlikeArticle}
-        onUndislike={undislikeArticle}
-        onSummarize={summarize}
-        onRunDigest={runDigest}
-        countFor={countFor}
-        digestCreatedAt={digestCreatedAt}
         notice={notice}
         onCloseNotice={() => setNotice(null)}
       />
     );
   }
 
-  const likedIds    = new Set(prefs.liked.map(a => a.id));
-  const dislikedIds = new Set(prefs.disliked.map(a => a.id));
-
   return (
-    <div style={{ display:"flex", height:"100vh", fontFamily:"'Noto Sans Nabataean',sans-serif", background:C.bg, color:C.text, overflow:"hidden" }}>
-
-      {/* ── SIDEBAR ── */}
-      <aside style={{ width:230, minWidth:230, background:C.surface, borderRight:`1px solid ${C.border}`, display:"flex", flexDirection:"column", overflow:"hidden" }}>
-        <div style={{ padding:"18px 16px 16px", borderBottom:`1px solid ${C.border}`, display:"flex", alignItems:"center", gap:12 }}>
-          <img src="/favicon.svg" alt="" width="36" height="36" style={{ opacity:0.9, flexShrink:0 }} />
-          <div>
-            <div style={{ fontSize:21, color:C.bright, fontWeight:600, letterSpacing:"-0.03em", lineHeight:1 }}>NewsDesk</div>
-            <div style={{ fontSize:9, color:C.accent, letterSpacing:"0.18em", textTransform:"uppercase", marginTop:5 }}>▸ RSS Feed</div>
-          </div>
-        </div>
-
-        <nav style={{ padding:"10px 8px", flex:1, overflowY:"auto" }}>
-          {/* Digest */}
-          <NavItem
-            active={showDigest}
-            onClick={openDigest}
-            color="#a78bfa" label="✦ Top 5 Digest" count={null} isSpecial
-          />
-          <div style={{ height:1, background:C.border, margin:"6px 8px" }} />
-          <NavItem
-            active={!activeSrc && !showDismissed && !showDigest && !showBlocked}
-            onClick={() => { setActiveSrc(null); setShowDismissed(false); setShowDigest(false); setShowBlocked(false); }}
-            color={C.accent} label="All sources" count={countFor(null)} isAll
-          />
-          <div style={{ height:1, background:C.border, margin:"6px 8px" }} />
-          {sources.map(src => (
-            <div
-              key={src.id}
-              onDragOver={e => { e.preventDefault(); setDragOverId(src.id); }}
-              onDrop={e => { e.preventDefault(); sourceList.reorderSources(dragSrcId, src.id); setDragSrcId(null); setDragOverId(null); }}
-              onDragEnd={() => { setDragSrcId(null); setDragOverId(null); }}
-              style={{
-                opacity: dragSrcId === src.id ? 0.35 : 1,
-                transition: "opacity 0.1s",
-                borderTop: dragOverId === src.id && dragSrcId !== src.id
-                  ? `2px solid ${C.accent}` : "2px solid transparent",
-              }}
-            >
-              <NavItem
-                active={activeSrc === src.id}
-                onClick={() => { setActiveSrc(src.id); setShowDismissed(false); setShowDigest(false); setShowBlocked(false); }}
-                color={src.color} label={src.name} count={countFor(src.id)}
-                error={srcStatus[src.id] === "error"}
-                onRemove={() => removeSource(src.id)}
-                onDragStart={e => { setDragSrcId(src.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", src.id); }}
-              />
-            </div>
-          ))}
-          <div style={{ height:1, background:C.border, margin:"6px 8px" }} />
-          <NavItem
-            active={showDismissed}
-            onClick={() => { setShowDismissed(true); setActiveSrc(null); setShowDigest(false); setShowBlocked(false); }}
-            color={C.muted} label="Dismissed" count={dismissed.size}
-          />
-          {blocked.size > 0 && (
-            <NavItem
-              active={showBlocked}
-              onClick={() => { setShowBlocked(true); setShowDismissed(false); setActiveSrc(null); setShowDigest(false); }}
-              color={C.red} label="Blocked" count={blocked.size}
-            />
-          )}
-        </nav>
-
-        <div style={{ padding:"10px 8px", borderTop:`1px solid ${C.border}`, display:"flex", flexDirection:"column", gap:6 }}>
-          {showAdd ? (
-            <div style={{ display:"flex", flexDirection:"column", gap:5 }}>
-              <input className="nd-inp" style={inputSt} placeholder="Source name" value={newName} onChange={e => setNewName(e.target.value)} />
-              <input className="nd-inp" style={inputSt} placeholder="RSS feed URL" value={newUrl} onChange={e => setNewUrl(e.target.value)} onKeyDown={e => e.key === "Enter" && addSource()} />
-              <div style={{ display:"flex", gap:5 }}>
-                <button onClick={addSource} style={{ ...btnBase, flex:1, color:C.accent, borderColor:"rgba(232,135,75,0.4)", background:"rgba(232,135,75,0.1)" }}>Add feed</button>
-                <button onClick={() => { setShowAdd(false); setNewName(""); setNewUrl(""); }} style={{ ...btnBase, color:C.muted }}>✕</button>
-              </div>
-            </div>
-          ) : (
-            <GhostBtn onClick={() => setShowAdd(true)} label="+ Add RSS source" />
-          )}
-          <GhostBtn onClick={refreshFeeds} label="↻ Refresh all feeds" />
-        </div>
-      </aside>
-
-      {/* ── MAIN ── */}
-      <main style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden" }}>
-        <div style={{ padding:"12px 20px", borderBottom:`1px solid ${C.border}`, display:"flex", alignItems:"center", gap:10, flexShrink:0 }}>
-          {showDigest ? (
-            <>
-              <span style={{ fontSize:11, color:"#a78bfa", background:"rgba(167,139,250,0.12)", border:"1px solid rgba(167,139,250,0.3)", padding:"3px 12px", borderRadius:20 }}>
-                ✦ Top 5 Digest
-              </span>
-              {!digestLoading && digest && (
-                <button onClick={runDigest} style={{ ...btnBase, fontSize:10, color:C.muted, padding:"2px 8px" }}>↻ Regenerate</button>
-              )}
-            </>
-          ) : showBlocked ? (
-            <span style={{ fontSize:11, color:C.red, background:"rgba(224,82,82,0.1)", border:`1px solid rgba(224,82,82,0.3)`, padding:"3px 12px", borderRadius:20 }}>
-              ⊘ Blocked domains
-            </span>
-          ) : (
-            <>
-              <span style={{ fontSize:11, color:C.bright, background:"rgba(232,135,75,0.15)", border:"1px solid rgba(232,135,75,0.3)", padding:"3px 12px", borderRadius:20 }}>
-                {fetching && articles.length === 0 ? "loading…" : `${countFor(activeSrc)} unread`}
-              </span>
-              {activeSrc && <span style={{ fontSize:11, color: sources.find(s => s.id === activeSrc)?.color }}>/ {sources.find(s => s.id === activeSrc)?.name}</span>}
-              {showDismissed && <span style={{ fontSize:11, color:C.muted }}>/ Dismissed</span>}
-              {fetching && articles.length > 0 && <span style={{ fontSize:10, color:C.muted, animation:"pulse 1.2s ease-in-out infinite" }}>refreshing…</span>}
-              {!activeSrc && !showDismissed && (
-                <button onClick={shuffle} disabled={visible.length < 2} style={{ ...btnBase, fontSize:10, color:C.accent, padding:"2px 10px" }}>
-                  🔀 Shuffle
-                </button>
-              )}
-            </>
-          )}
-          {showDismissed && dismissed.size > 0 && (
-            <button onClick={clearAllDismissed} style={{ ...btnBase, fontSize:10, color:C.red, borderColor:"rgba(224,82,82,0.3)", padding:"2px 8px" }}>
-              Clear all
-            </button>
-          )}
-          <span style={{ marginLeft:"auto", fontSize:10, color:C.muted }}>articles persist until dismissed</span>
-        </div>
-
-        <div style={{ flex:1, overflowY:"auto", padding:"16px 20px" }}>
-          {showBlocked ? (
-            <BlockedPanel blocked={blocked} onUnblock={unblockDomain} />
-          ) : showDigest ? (
-            <DigestPanel
-              digest={digest}
-              createdAt={digestCreatedAt}
-              loading={digestLoading}
-              dismissed={dismissed}
-              summaries={summaries}
-              summarizing={summarizing}
-              summaryErrors={summaryErrors}
-              expandedId={expandedId}
-              likedIds={likedIds}
-              dislikedIds={dislikedIds}
-              onToggle={id => setExpandedId(expandedId === id ? null : id)}
-              onSummarize={summarize}
-              onDismiss={dismiss}
-              onBlock={blockDomain}
-              onLike={likeArticle}
-              onDislike={dislikeArticle}
-              onUnlike={unlikeArticle}
-              onUndislike={undislikeArticle}
-            />
-          ) : fetching && articles.length === 0 ? (
-            <div style={{ display:"flex", justifyContent:"center", alignItems:"center", height:160, color:C.muted, fontSize:12, gap:8 }}>
-              <span style={{ width:14, height:14, borderRadius:"50%", border:`2px solid ${C.border}`, borderTopColor:C.accent, display:"inline-block", animation:"spin 0.7s linear infinite" }} />
-              fetching feeds…
-            </div>
-          ) : visible.length === 0 ? (
-            <div style={{ textAlign:"center", padding:60, color:C.muted, fontSize:12 }}>
-              {showDismissed ? "Nothing dismissed yet." : "All caught up ✓"}
-            </div>
-          ) : visible.map(article => (
-            <ArticleCard
-              key={article.id}
-              article={article}
-              isDismissed={dismissed.has(article.id)}
-              isExpanded={expandedId === article.id}
-              summary={summaries[article.id]}
-              isSummarizing={summarizing[article.id]}
-              summaryError={summaryErrors[article.id]}
-              isLiked={likedIds.has(article.id)}
-              isDisliked={dislikedIds.has(article.id)}
-              onToggle={() => setExpandedId(expandedId === article.id ? null : article.id)}
-              onSummarize={() => summarize(article)}
-              onDismiss={() => dismiss(article.id)}
-              onUndismiss={() => undismiss(article.id)}
-              onBlock={() => blockDomain(article.link)}
-              onLike={() => likeArticle(article)}
-              onDislike={() => dislikeArticle(article)}
-              onUnlike={() => unlikeArticle(article.id)}
-              onUndislike={() => undislikeArticle(article.id)}
-            />
-          ))}
-        </div>
-      </main>
-    </div>
+    <DesktopApp
+      {...layoutProps}
+      visible={visible}
+      showDigest={showDigest}
+      setShowDigest={setShowDigest}
+      showBlocked={showBlocked}
+      setShowBlocked={setShowBlocked}
+    />
   );
 }
-
-function DigestPanel({ digest, createdAt, loading, dismissed, summaries, summarizing, summaryErrors, expandedId, likedIds, dislikedIds, onToggle, onSummarize, onDismiss, onBlock, onLike, onDislike, onUnlike, onUndislike }) {
-  if (loading) {
-    return (
-      <div style={{ display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", height:220, gap:12 }}>
-        <span style={{ width:16, height:16, borderRadius:"50%", border:"2px solid #1e2230", borderTopColor:"#a78bfa", display:"inline-block", animation:"spin 0.7s linear infinite" }} />
-        <span style={{ fontSize:12, color:"#4a5268" }}>asking Claude to pick the best stories…</span>
-      </div>
-    );
-  }
-  if (!digest) return null;
-  if (digest.length === 0) {
-    return <div style={{ textAlign:"center", padding:60, color:"#4a5268", fontSize:12 }}>Could not generate digest. Try refreshing feeds first.</div>;
-  }
-  const visible = digest.filter(pick => !dismissed.has(pick.article.id));
-  if (visible.length === 0) {
-    return <div style={{ textAlign:"center", padding:60, color:"#4a5268", fontSize:12 }}>All digest articles dismissed.</div>;
-  }
-  return (
-    <div>
-      <div style={{ marginBottom:18, padding:"10px 14px", background:"rgba(167,139,250,0.06)", border:"1px solid rgba(167,139,250,0.18)", borderRadius:8 }}>
-        <div style={{ fontSize:9, color:"#a78bfa", letterSpacing:"0.18em", textTransform:"uppercase", marginBottom:4 }}>▸ AI-curated · top 5 from {new Date(createdAt ?? Date.now()).toLocaleDateString("en-US", { month:"short", day:"numeric" })}</div>
-        <div style={{ fontSize:11, color:"#4a5268", lineHeight:1.6 }}>Claude ranked these as the stories most likely to catch your attention right now.</div>
-      </div>
-      {visible.map((pick, i) => (
-        <DigestCard
-          key={pick.article.id}
-          rank={i + 1}
-          pick={pick}
-          isExpanded={expandedId === pick.article.id}
-          summary={summaries[pick.article.id]}
-          isSummarizing={summarizing[pick.article.id]}
-          summaryError={summaryErrors[pick.article.id]}
-          isLiked={likedIds?.has(pick.article.id)}
-          isDisliked={dislikedIds?.has(pick.article.id)}
-          onToggle={() => onToggle(pick.article.id)}
-          onSummarize={() => onSummarize(pick.article)}
-          onDismiss={() => onDismiss(pick.article.id)}
-          onBlock={() => onBlock(pick.article.link)}
-          onLike={() => onLike(pick.article)}
-          onDislike={() => onDislike(pick.article)}
-          onUnlike={() => onUnlike(pick.article.id)}
-          onUndislike={() => onUndislike(pick.article.id)}
-        />
-      ))}
-    </div>
-  );
-}
-
-function DigestCard({ rank, pick, isExpanded, summary, isSummarizing, summaryError, isLiked, isDisliked, onToggle, onSummarize, onDismiss, onBlock, onLike, onDislike, onUnlike, onUndislike }) {
-  const { article, reason } = pick;
-  const [hov, setHov] = useState(false);
-  const [btnHov, setBtnHov] = useState(null);
-
-  return (
-    <div
-      onMouseEnter={() => setHov(true)}
-      onMouseLeave={() => setHov(false)}
-      style={{ background:C.surface, borderRadius:8, marginBottom:10, overflow:"hidden", border:`1px solid ${hov ? "#2a2f42" : C.border}`, transition:"border-color 0.15s" }}
-    >
-      <div onClick={onToggle} style={{ padding:"14px 16px 8px", cursor:"pointer" }}>
-        <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:9 }}>
-          <span style={{ fontSize:13, fontWeight:600, color:"#a78bfa", minWidth:22 }}>#{rank}</span>
-          <span style={{
-            fontSize:9, padding:"2px 8px", borderRadius:3, letterSpacing:"0.08em",
-            textTransform:"uppercase", fontWeight:500,
-            color: article.sourceColor, background:`${article.sourceColor}18`, border:`1px solid ${article.sourceColor}30`,
-          }}>
-            {article.sourceName}
-          </span>
-          <span style={{ fontSize:10, color:"#4a5268" }}>{ago(article.pubDate)}</span>
-          <span style={{ marginLeft:"auto", fontSize:10, color:"#4a5268" }}>{isExpanded ? "▲" : "▼"}</span>
-        </div>
-        <div style={{ fontFamily:"'Bitter',Georgia,serif", fontSize:15, lineHeight:1.4, fontWeight:600, color:C.bright, marginBottom:7 }}>
-          {article.title}
-        </div>
-        <div style={{ fontSize:11, color:"#a78bfa", lineHeight:1.55, fontStyle:"italic" }}>
-          {reason}
-        </div>
-      </div>
-
-      {isExpanded && article.excerpt && (
-        <div style={{ padding:"0 16px 10px", fontSize:12, color:"#5d6680", lineHeight:1.75 }}>
-          {article.excerpt}
-        </div>
-      )}
-
-      {summary && (
-        <div style={{ margin:"0 16px 12px", padding:"10px 12px", background:"rgba(232,135,75,0.06)", border:"1px solid rgba(232,135,75,0.2)", borderRadius:6 }}>
-          <div style={{ fontSize:9, color:"#e8874b", textTransform:"uppercase", letterSpacing:"0.14em", marginBottom:5 }}>▸ AI Summary</div>
-          <div style={{ fontSize:12, color:C.text, lineHeight:1.7 }}>{summary}</div>
-        </div>
-      )}
-
-      {summaryError && (
-        <div role="alert" style={{ padding:"0 16px 8px", fontSize:11, color:C.red, lineHeight:1.5 }}>{summaryError}</div>
-      )}
-
-      <div style={{ padding:"6px 16px 12px", display:"flex", gap:6, alignItems:"center" }}>
-        <a href={article.link} target="_blank" rel="noreferrer"
-          onMouseEnter={() => setBtnHov("read")} onMouseLeave={() => setBtnHov(null)}
-          style={{ ...actionBtn, color:C.text, borderColor: btnHov === "read" ? C.text : C.border, textDecoration:"none" }}>
-          ↗ Read
-        </a>
-        {!summary && (
-          <button disabled={isSummarizing} onClick={onSummarize}
-            onMouseEnter={() => setBtnHov("sum")} onMouseLeave={() => setBtnHov(null)}
-            style={{ ...actionBtn, color:"#e8874b", borderColor: btnHov === "sum" && !isSummarizing ? "#e8874b" : "rgba(232,135,75,0.3)", background: btnHov === "sum" && !isSummarizing ? "rgba(232,135,75,0.1)" : "none", opacity: isSummarizing ? 0.55 : 1 }}>
-            {isSummarizing ? "⟳ Thinking…" : summaryError ? "⚠ Retry" : "✦ AI Summary"}
-          </button>
-        )}
-        <LikeDislikeButtons
-          isLiked={isLiked} isDisliked={isDisliked}
-          onLike={onLike} onDislike={onDislike}
-          onUnlike={onUnlike} onUndislike={onUndislike}
-        />
-        <button onClick={onBlock}
-          onMouseEnter={() => setBtnHov("blk")} onMouseLeave={() => setBtnHov(null)}
-          style={{ ...actionBtn, marginLeft:"auto", display:"flex", alignItems:"center", gap:4,
-            color: btnHov === "blk" ? C.red : "rgba(224,82,82,0.45)",
-            borderColor: btnHov === "blk" ? C.red : "transparent" }}>
-          <BlockIcon color={btnHov === "blk" ? C.red : "rgba(224,82,82,0.45)"} />
-          {btnHov === "blk" && <span>Block</span>}
-        </button>
-        <button onClick={onDismiss}
-          onMouseEnter={() => setBtnHov("dis")} onMouseLeave={() => setBtnHov(null)}
-          style={{ ...actionBtn, color: btnHov === "dis" ? C.red : C.muted, borderColor: btnHov === "dis" ? C.red : "transparent" }}>
-          ✕ Dismiss
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function BlockIcon({ size = 12, color }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 14 14" fill="none"
-         stroke={color} strokeWidth="1.6" strokeLinecap="round"
-         style={{ display:"block", flexShrink:0 }}>
-      <circle cx="7" cy="7" r="5.8" />
-      <line x1="2.9" y1="2.9" x2="11.1" y2="11.1" />
-    </svg>
-  );
-}
-
-function SignalFull({ color }) {
-  return (
-    <svg width="16" height="13" viewBox="0 0 16 13" fill={color} style={{ display:"block" }}>
-      <rect x="0"    y="9" width="3"   height="4"  rx="0.5"/>
-      <rect x="4.5"  y="6" width="3"   height="7"  rx="0.5"/>
-      <rect x="9"    y="3" width="3"   height="10" rx="0.5"/>
-      <rect x="13.5" y="0" width="2.5" height="13" rx="0.5"/>
-    </svg>
-  );
-}
-
-function SignalLow({ color }) {
-  return (
-    <svg width="16" height="13" viewBox="0 0 16 13" style={{ display:"block" }}>
-      <rect x="0"    y="9" width="3"   height="4"  rx="0.5" fill={color}/>
-      <rect x="4.5"  y="6" width="3"   height="7"  rx="0.5" fill={color} opacity="0.2"/>
-      <rect x="9"    y="3" width="3"   height="10" rx="0.5" fill={color} opacity="0.2"/>
-      <rect x="13.5" y="0" width="2.5" height="13" rx="0.5" fill={color} opacity="0.2"/>
-    </svg>
-  );
-}
-
-function LikeDislikeButtons({ isLiked, isDisliked, onLike, onDislike, onUnlike, onUndislike }) {
-  const [hov, setHov] = useState(null);
-
-  const likeColor    = isLiked    ? "#4ade80" : hov === "like"    ? "#4ade80" : C.muted;
-  const dislikeColor = isDisliked ? "#e05252" : hov === "dislike" ? "#e05252" : C.muted;
-
-  return (
-    <div style={{ display:"flex", gap:3 }}>
-      <button
-        onClick={isLiked ? onUnlike : onLike}
-        onMouseEnter={() => setHov("like")} onMouseLeave={() => setHov(null)}
-        title={isLiked ? "Remove like" : "Like — trains your digest"}
-        style={{
-          ...actionBtn,
-          display:"flex", alignItems:"center", justifyContent:"center",
-          borderColor: isLiked ? "rgba(74,222,128,0.4)" : hov === "like" ? "rgba(74,222,128,0.3)" : "transparent",
-          background:  isLiked ? "rgba(74,222,128,0.08)" : "none",
-          padding:"5px 8px",
-        }}>
-        <SignalFull color={likeColor} />
-      </button>
-      <button
-        onClick={isDisliked ? onUndislike : onDislike}
-        onMouseEnter={() => setHov("dislike")} onMouseLeave={() => setHov(null)}
-        title={isDisliked ? "Remove dislike" : "Dislike — trains your digest"}
-        style={{
-          ...actionBtn,
-          display:"flex", alignItems:"center", justifyContent:"center",
-          borderColor: isDisliked ? "rgba(224,82,82,0.4)" : hov === "dislike" ? "rgba(224,82,82,0.3)" : "transparent",
-          background:  isDisliked ? "rgba(224,82,82,0.08)" : "none",
-          padding:"5px 8px",
-        }}>
-        <SignalLow color={dislikeColor} />
-      </button>
-    </div>
-  );
-}
-
-function GripIcon() {
-  return (
-    <svg width="9" height="13" viewBox="0 0 9 13" fill="currentColor" style={{ display:"block" }}>
-      <circle cx="2.5" cy="2"   r="1.2"/><circle cx="6.5" cy="2"   r="1.2"/>
-      <circle cx="2.5" cy="6.5" r="1.2"/><circle cx="6.5" cy="6.5" r="1.2"/>
-      <circle cx="2.5" cy="11"  r="1.2"/><circle cx="6.5" cy="11"  r="1.2"/>
-    </svg>
-  );
-}
-
-function NavItem({ active, onClick, color, label, count, isAll, isSpecial, error, onRemove, onDragStart }) {
-  const [hov, setHov] = useState(false);
-  return (
-    <div
-      onClick={onClick}
-      onMouseEnter={() => setHov(true)}
-      onMouseLeave={() => setHov(false)}
-      style={{
-        display:"flex", alignItems:"center", gap:8, padding:"7px 8px",
-        borderRadius:6, cursor:"pointer", marginBottom:2,
-        background: active
-          ? isSpecial ? "rgba(167,139,250,0.1)" : "rgba(232,135,75,0.1)"
-          : hov ? "rgba(255,255,255,0.035)" : "transparent",
-        transition:"background 0.15s",
-      }}
-    >
-      {onDragStart && (
-        <span
-          draggable
-          onDragStart={onDragStart}
-          onClick={e => e.stopPropagation()}
-          title="Drag to reorder"
-          style={{
-            color: hov ? "#4a5268" : "transparent",
-            transition: "color 0.15s",
-            cursor: "grab",
-            flexShrink: 0,
-            display: "flex",
-            alignItems: "center",
-            marginLeft: -2,
-          }}
-        >
-          <GripIcon />
-        </span>
-      )}
-      <span style={{ width:7, height:7, borderRadius:"50%", background:color, flexShrink:0 }} />
-      <span style={{ fontSize:12, color: active ? (isSpecial ? "#a78bfa" : "#e8874b") : "#c8cdd8", flex:1, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
-        {label}
-      </span>
-      {error
-        ? <span style={{ fontSize:9, color:"#e05252", flexShrink:0 }}>err</span>
-        : count != null && (
-          <span style={{
-            fontSize:10, padding:"1px 7px", borderRadius:10, flexShrink:0,
-            color: count > 0 ? "#e8874b" : "#4a5268",
-            background: count > 0 ? "rgba(232,135,75,0.15)" : "rgba(255,255,255,0.05)",
-          }}>
-            {count}
-          </span>
-        )
-      }
-      {onRemove && hov && (
-        <button
-          onClick={e => { e.stopPropagation(); onRemove(); }}
-          style={{ background:"none", border:"none", color:"#e05252", cursor:"pointer", fontSize:14, padding:"0 2px", lineHeight:1 }}
-        >×</button>
-      )}
-    </div>
-  );
-}
-
-function ArticleCard({ article, isDismissed, isExpanded, summary, isSummarizing, summaryError, isLiked, isDisliked, onToggle, onSummarize, onDismiss, onUndismiss, onBlock, onLike, onDislike, onUnlike, onUndislike }) {
-  const [hov, setHov] = useState(false);
-  const [btnHov, setBtnHov] = useState(null);
-
-  return (
-    <div
-      onMouseEnter={() => setHov(true)}
-      onMouseLeave={() => setHov(false)}
-      style={{
-        background: C.surface, borderRadius:8, marginBottom:10, overflow:"hidden",
-        border: `1px solid ${hov ? "#242938" : C.border}`,
-        transition:"border-color 0.15s", opacity: isDismissed ? 0.55 : 1,
-      }}
-    >
-      <div onClick={onToggle} style={{ padding:"14px 16px 8px", cursor:"pointer" }}>
-        <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:9 }}>
-          <span style={{
-            fontSize:9, padding:"2px 8px", borderRadius:3, letterSpacing:"0.08em",
-            textTransform:"uppercase", fontWeight:500, flexShrink:0,
-            color: article.sourceColor,
-            background: `${article.sourceColor}18`,
-            border: `1px solid ${article.sourceColor}30`,
-          }}>
-            {article.sourceName}
-          </span>
-          <span style={{ fontSize:10, color:"#4a5268" }}>{ago(article.pubDate)}</span>
-          <span style={{ marginLeft:"auto", fontSize:10, color:"#4a5268" }}>{isExpanded ? "▲" : "▼"}</span>
-        </div>
-        <div style={{
-          fontFamily:"'Bitter',Georgia,serif", fontSize:15, lineHeight:1.4, fontWeight:600,
-          color: isDismissed ? "#4a5268" : "#eef0f5",
-          textDecoration: isDismissed ? "line-through" : "none",
-        }}>
-          {article.title}
-        </div>
-      </div>
-
-      {article.excerpt && (
-        <div style={{
-          padding:"0 16px 10px", fontSize:12, color:"#5d6680", lineHeight:1.75,
-          display: isExpanded ? "block" : "-webkit-box",
-          WebkitLineClamp: isExpanded ? "unset" : 2,
-          WebkitBoxOrient:"vertical",
-          overflow: isExpanded ? "visible" : "hidden",
-        }}>
-          {article.excerpt}
-        </div>
-      )}
-
-      {summary && (
-        <div style={{ margin:"0 16px 12px", padding:"10px 12px", background:"rgba(232,135,75,0.06)", border:"1px solid rgba(232,135,75,0.2)", borderRadius:6 }}>
-          <div style={{ fontSize:9, color:"#e8874b", textTransform:"uppercase", letterSpacing:"0.14em", marginBottom:5 }}>▸ AI Summary</div>
-          <div style={{ fontSize:12, color:"#c8cdd8", lineHeight:1.7 }}>{summary}</div>
-        </div>
-      )}
-
-      {summaryError && (
-        <div role="alert" style={{ padding:"0 16px 8px", fontSize:11, color:C.red, lineHeight:1.5 }}>{summaryError}</div>
-      )}
-
-      <div style={{ padding:"6px 16px 12px", display:"flex", gap:6, alignItems:"center" }}>
-        <a href={article.link} target="_blank" rel="noreferrer"
-          onMouseEnter={() => setBtnHov("read")} onMouseLeave={() => setBtnHov(null)}
-          style={{ ...actionBtn, color:"#c8cdd8", borderColor: btnHov === "read" ? "#c8cdd8" : "#1e2230", textDecoration:"none" }}>
-          ↗ Read
-        </a>
-        {!summary && (
-          <button disabled={isSummarizing} onClick={onSummarize}
-            onMouseEnter={() => setBtnHov("sum")} onMouseLeave={() => setBtnHov(null)}
-            style={{ ...actionBtn, color:"#e8874b", borderColor: btnHov === "sum" && !isSummarizing ? "#e8874b" : "rgba(232,135,75,0.3)", background: btnHov === "sum" && !isSummarizing ? "rgba(232,135,75,0.1)" : "none", opacity: isSummarizing ? 0.55 : 1 }}>
-            {isSummarizing ? "⟳ Thinking…" : summaryError ? "⚠ Retry" : "✦ AI Summary"}
-          </button>
-        )}
-        <LikeDislikeButtons
-          isLiked={isLiked} isDisliked={isDisliked}
-          onLike={onLike} onDislike={onDislike}
-          onUnlike={onUnlike} onUndislike={onUndislike}
-        />
-        {isDismissed ? (
-          <button onClick={onUndismiss}
-            onMouseEnter={() => setBtnHov("restore")} onMouseLeave={() => setBtnHov(null)}
-            style={{ ...actionBtn, marginLeft:"auto", color: btnHov === "restore" ? "#e8874b" : "#4a5268", borderColor: btnHov === "restore" ? "#e8874b" : "transparent" }}>
-            ↩ Restore
-          </button>
-        ) : (
-          <>
-            <button onClick={onBlock}
-              onMouseEnter={() => setBtnHov("blk")} onMouseLeave={() => setBtnHov(null)}
-              style={{ ...actionBtn, marginLeft:"auto", display:"flex", alignItems:"center", gap:4,
-                color: btnHov === "blk" ? C.red : "rgba(224,82,82,0.45)",
-                borderColor: btnHov === "blk" ? C.red : "transparent" }}>
-              <BlockIcon color={btnHov === "blk" ? C.red : "rgba(224,82,82,0.45)"} />
-              {btnHov === "blk" && <span>Block</span>}
-            </button>
-            <button onClick={onDismiss}
-              onMouseEnter={() => setBtnHov("dis")} onMouseLeave={() => setBtnHov(null)}
-              style={{ ...actionBtn, color: btnHov === "dis" ? C.red : C.muted, borderColor: btnHov === "dis" ? C.red : "transparent" }}>
-              ✕ Dismiss
-            </button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function BlockedPanel({ blocked, onUnblock }) {
-  const domains = [...blocked].sort();
-  if (domains.length === 0) {
-    return <div style={{ textAlign:"center", padding:60, color:"#4a5268", fontSize:12 }}>No blocked domains.</div>;
-  }
-  return (
-    <div>
-      <div style={{ marginBottom:14, padding:"10px 14px", background:"rgba(224,82,82,0.06)", border:"1px solid rgba(224,82,82,0.18)", borderRadius:8 }}>
-        <div style={{ fontSize:9, color:"#e05252", letterSpacing:"0.18em", textTransform:"uppercase", marginBottom:4 }}>▸ Blocked domains</div>
-        <div style={{ fontSize:11, color:"#4a5268", lineHeight:1.6 }}>Articles from these domains are hidden. Click Unblock to restore them.</div>
-      </div>
-      {domains.map(domain => (
-        <div key={domain} style={{ display:"flex", alignItems:"center", gap:10, padding:"11px 14px", background:"#12151c", borderRadius:7, marginBottom:6, border:"1px solid #1e2230" }}>
-          <span style={{ flex:1, fontSize:12, color:"#c8cdd8", fontFamily:"'Noto Sans Nabataean',sans-serif" }}>{domain}</span>
-          <button onClick={() => onUnblock(domain)}
-            style={{ background:"none", border:"1px solid rgba(224,82,82,0.35)", color:"#e05252", fontFamily:"'Noto Sans Nabataean',sans-serif", fontSize:10, padding:"4px 10px", borderRadius:4, cursor:"pointer" }}>
-            Unblock
-          </button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function GhostBtn({ onClick, label }) {
-  const [hov, setHov] = useState(false);
-  return (
-    <button onClick={onClick} onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
-      style={{ ...btnBase, width:"100%", textAlign:"left", color: hov ? "#e8874b" : "#4a5268", borderColor: hov ? "#e8874b" : "#1e2230", transition:"all 0.15s" }}>
-      {label}
-    </button>
-  );
-}
-
-const btnBase   = { background:"none", border:"1px solid #1e2230", color:"#4a5268", fontFamily:"'Noto Sans Nabataean',sans-serif", fontSize:11, padding:"6px 10px", borderRadius:5, cursor:"pointer" };
-const inputSt   = { width:"100%", background:"#0b0d12", border:"1px solid #1e2230", color:"#c8cdd8", fontFamily:"'Noto Sans Nabataean',sans-serif", fontSize:11, padding:"7px 9px", borderRadius:4 };
-const actionBtn = { fontFamily:"'Noto Sans Nabataean',sans-serif", fontSize:10, padding:"5px 10px", borderRadius:4, cursor:"pointer", border:"1px solid", background:"none", transition:"all 0.15s" };
