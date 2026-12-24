@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { strip, ago, isEnglish, isWithinWindow, shuffleArray, declusterBySource, orderArticles, hslToHex } from "./utils.js";
+import { strip, ago, getDomain, shuffleArray, declusterBySource, hslToHex } from "./utils.js";
+import { useVisibleArticles } from "./useVisibleArticles.js";
 import MobileApp from "./MobileNewsDesk.jsx";
 
 const HSL_RE = /^hsl\((\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?)%,\s*(\d+(?:\.\d+)?)%\)$/i;
@@ -38,13 +39,6 @@ const K_SRC     = "nd-sources";
 const K_ART     = "nd-articles";
 const K_PREFS   = "nd-prefs";
 const K_BLOCKED = "nd-blocked";
-
-const PAYWALL_DOMAINS = ["bloomberg.com"];
-const isPaywalled = (a) => PAYWALL_DOMAINS.some(d => (a.link || "").includes(d));
-
-const getDomain = (url) => {
-  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return null; }
-};
 
 const C = {
   bg:      "#0b0d12",
@@ -86,6 +80,10 @@ export default function NewsDesk() {
   const [dragOverId, setDragOverId]   = useState(null);
   // Uploading before a successful read could replace a list we never saw.
   const serverRead = useRef(false);
+
+  const { visible, allSources, countFor } = useVisibleArticles({
+    articles, dismissed, blocked, activeSrc, showDismissed, shuffledIds,
+  });
 
   useEffect(() => {
     const link = document.createElement("link");
@@ -334,7 +332,7 @@ export default function NewsDesk() {
   };
 
   const runDigest = async () => {
-    const unread = articles.filter(a => !dismissed.has(a.id));
+    const unread = allSources;
     if (unread.length === 0) return;
     setDigestLoading(true);
     setDigest(null);
@@ -400,28 +398,10 @@ export default function NewsDesk() {
     });
   };
 
-  const countFor = (id) => articles.filter(a => {
-    if (dismissed.has(a.id)) return false;
-    if (blocked.has(getDomain(a.link))) return false;
-    if (isPaywalled(a)) return false;
-    if (!isEnglish(a.title + " " + (a.excerpt || ""))) return false;
-    if (id && a.sourceId !== id) return false;
-    if (!isWithinWindow(a.pubDate, id)) return false;
-    return true;
-  }).length;
-
   useEffect(() => { setShuffledIds(null); }, [sourcesVersion, tick]);
 
-  const allSourcesVisible = articles.filter(a => {
-    if (dismissed.has(a.id)) return false;
-    if (blocked.has(getDomain(a.link))) return false;
-    if (isPaywalled(a)) return false;
-    if (!isEnglish(a.title + " " + (a.excerpt || ""))) return false;
-    if (!isWithinWindow(a.pubDate, null)) return false;
-    return true;
-  });
   const shuffle = () => {
-    setShuffledIds(declusterBySource(shuffleArray(allSourcesVisible)).map(a => a.id));
+    setShuffledIds(declusterBySource(shuffleArray(allSources)).map(a => a.id));
   };
 
   const isMobile = useIsMobile();
@@ -473,18 +453,6 @@ export default function NewsDesk() {
       />
     );
   }
-
-  const filtered = articles.filter(a => {
-    if (showDismissed) return dismissed.has(a.id);
-    if (dismissed.has(a.id)) return false;
-    if (blocked.has(getDomain(a.link))) return false;
-    if (isPaywalled(a)) return false;
-    if (!isEnglish(a.title + " " + (a.excerpt || ""))) return false;
-    if (activeSrc && a.sourceId !== activeSrc) return false;
-    if (!isWithinWindow(a.pubDate, activeSrc)) return false;
-    return true;
-  });
-  const visible = (!activeSrc && !showDismissed) ? orderArticles(filtered, { shuffledIds }) : filtered;
 
   const likedIds    = new Set(prefs.liked.map(a => a.id));
   const dislikedIds = new Set(prefs.disliked.map(a => a.id));

@@ -107,6 +107,7 @@ newsdesk/
 │   ├── AuthGate.jsx   # Sign-in screen
 │   ├── NewsDesk.jsx   # State and desktop layout
 │   ├── MobileNewsDesk.jsx  # Mobile layout
+│   ├── useVisibleArticles.js  # Which articles are shown, counted and sent to the digest
 │   └── utils.js       # strip() and ago() helpers
 ├── public/
 │   └── favicon.svg

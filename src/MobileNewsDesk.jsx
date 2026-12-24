@@ -18,11 +18,8 @@ function LoadingDots() {
     </span>
   );
 }
-import { ago, isWithinWindow, orderArticles, buildObsidianClipUrl } from "./utils.js";
-
-const getDomain = (url) => {
-  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return null; }
-};
+import { ago, buildObsidianClipUrl } from "./utils.js";
+import { useVisibleArticles } from "./useVisibleArticles.js";
 
 // ── Design tokens (mirrors desktop C object) ────────────────────────────────
 const MC = {
@@ -747,15 +744,9 @@ export default function MobileApp({
     if (t === "digest" && !digest && !digestLoading) onRunDigest();
   };
 
-  const filtered = articles.filter(a => {
-    if (showDismissed) return dismissed.has(a.id);
-    if (dismissed.has(a.id)) return false;
-    if (blocked && blocked.has(getDomain(a.link))) return false;
-    if (activeSrc && a.sourceId !== activeSrc) return false;
-    if (!isWithinWindow(a.pubDate, activeSrc)) return false;
-    return true;
+  const { visible } = useVisibleArticles({
+    articles, dismissed, blocked, activeSrc, showDismissed, shuffledIds,
   });
-  const visible = (!activeSrc && !showDismissed) ? orderArticles(filtered, { shuffledIds }) : filtered;
 
   return (
     <div style={{
