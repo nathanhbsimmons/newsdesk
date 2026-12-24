@@ -2,7 +2,7 @@
 // Mobile layout for NewsDesk — renders at ≤ 768 px viewport width.
 // All state + handlers are passed in as props from the parent NewsDesk component.
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { ago, isArticleVisible, orderArticles, buildObsidianClipUrl } from "./utils.js";
 import { MC } from "./mobileTheme.js";
 import { NoticeBar } from "./MobileOverlays.jsx";
@@ -282,17 +282,19 @@ function SwipeableCard({ onDismiss, onSwipeLeft, disabled, children }) {
       axis.current = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
     }
     if (axis.current === "x") {
-      if (e.cancelable) e.preventDefault();
       setDragX(Math.max(-140, Math.min(140, dx)));
     }
   };
-  const onTouchEnd = () => {
-    if (disabled) return;
+  const reset = () => {
     setDragging(false);
-    if (dragX > SWIPE_DISMISS_THRESHOLD) onDismiss();
-    else if (dragX < -SWIPE_CLIP_THRESHOLD && onSwipeLeft) onSwipeLeft();
     setDragX(0);
     axis.current = null;
+  };
+  const onTouchEnd = () => {
+    if (disabled) return;
+    if (dragX > SWIPE_DISMISS_THRESHOLD) onDismiss();
+    else if (dragX < -SWIPE_CLIP_THRESHOLD && onSwipeLeft) onSwipeLeft();
+    reset();
   };
 
   return (
@@ -317,8 +319,10 @@ function SwipeableCard({ onDismiss, onSwipeLeft, disabled, children }) {
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
+        onTouchCancel={reset}
         style={{
           position: "relative",
+          touchAction: "pan-y", // the browser scrolls vertically; sideways drags are ours
           transform: `translateX(${dragX}px)`,
           transition: dragging ? "none" : "transform 0.2s ease",
         }}>
@@ -716,6 +720,17 @@ export default function MobileApp({
 }) {
   const [tab, setTab] = useState("feed");
 
+  // The feed unmounts on other tabs, so its scroll offset is kept here.
+  const feedRef = useRef(null);
+  const feedTop = useRef(0);
+  useLayoutEffect(() => {
+    if (feedRef.current) feedRef.current.scrollTop = feedTop.current;
+  }, [tab]);
+  useLayoutEffect(() => {
+    feedTop.current = 0;
+    if (feedRef.current) feedRef.current.scrollTop = 0;
+  }, [activeSrc, showDismissed]);
+
   const likedIds    = new Set(prefs.liked.map(a => a.id));
   const dislikedIds = new Set(prefs.disliked.map(a => a.id));
 
@@ -758,7 +773,11 @@ export default function MobileApp({
               else { setActiveSrc(id); setShowDismissed(false); }
             }}
           />
-          <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
+          <div
+            ref={feedRef}
+            data-testid="feed-scroll"
+            onScroll={e => { feedTop.current = e.currentTarget.scrollTop; }}
+            style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
             {showDismissed && dismissed.size > 0 && (
               <div style={{ display: "flex", justifyContent: "flex-end", padding: "8px 14px 2px" }}>
                 <button onClick={onClearDismissed}

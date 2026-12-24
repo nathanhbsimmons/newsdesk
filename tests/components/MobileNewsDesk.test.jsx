@@ -811,3 +811,49 @@ describe("MobileApp — digest card arrow function callbacks", () => {
     }
   });
 });
+
+// ── Swipe safety and scroll position ──────────────────────────────────────────
+
+describe("MobileApp — swipe safety", () => {
+  const cardOf = (title) => screen.getByText(title).closest("[style*='position: relative']");
+
+  it("leaves only vertical panning to the browser", () => {
+    render(<MobileApp {...makeProps()} />);
+    expect(cardOf("Mobile Article One").style.touchAction).toBe("pan-y");
+  });
+
+  it("springs back without dismissing when iOS cancels the touch", () => {
+    const onDismiss = vi.fn();
+    render(<MobileApp {...makeProps({ onDismiss })} />);
+    const card = cardOf("Mobile Article One");
+    fireEvent.touchStart(card, { touches: [{ clientX: 0, clientY: 0 }] });
+    fireEvent.touchMove(card, { touches: [{ clientX: 120, clientY: 0 }] });
+    expect(card.style.transform).toBe("translateX(120px)");
+    fireEvent.touchCancel(card);
+    expect(card.style.transform).toBe("translateX(0px)");
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+});
+
+describe("MobileApp — feed scroll position", () => {
+  const feed = () => screen.getByTestId("feed-scroll");
+  const scrollTo = (top) => { feed().scrollTop = top; fireEvent.scroll(feed()); };
+
+  it("is kept when switching tabs", () => {
+    render(<MobileApp {...makeProps()} />);
+    scrollTo(500);
+    fireEvent.click(screen.getByText("Digest"));
+    fireEvent.click(screen.getByText("Feed"));
+    expect(feed().scrollTop).toBe(500);
+  });
+
+  it("returns to the top for a different source or the dismissed view", () => {
+    const { rerender } = render(<MobileApp {...makeProps()} />);
+    scrollTo(500);
+    rerender(<MobileApp {...makeProps({ activeSrc: "tldr" })} />);
+    expect(feed().scrollTop).toBe(0);
+    scrollTo(300);
+    rerender(<MobileApp {...makeProps({ showDismissed: true })} />);
+    expect(feed().scrollTop).toBe(0);
+  });
+});
