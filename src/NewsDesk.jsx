@@ -1,12 +1,10 @@
-import { useState, useEffect } from "react";
-import { ago, shuffleArray, declusterBySource } from "./utils.js";
+import { useState, useEffect, useRef } from "react";
+import { ago, getDomain, shuffleArray, declusterBySource } from "./utils.js";
 import { useSources } from "./hooks/useSources.js";
 import { useArticles } from "./hooks/useArticles.js";
 import { usePrefs } from "./hooks/usePrefs.js";
 import { useAI } from "./hooks/useAI.js";
 import { useVisibleArticles } from "./useVisibleArticles.js";
-import { C } from "./ui/theme.js";
-import { BlockIcon, SignalFull, SignalLow } from "./ui/icons.jsx";
 import MobileApp from "./MobileNewsDesk.jsx";
 
 function useIsMobile() {
@@ -21,15 +19,33 @@ function useIsMobile() {
   return isMobile;
 }
 
+const C = {
+  bg:      "#0b0d12",
+  surface: "#12151c",
+  border:  "#1e2230",
+  accent:  "#e8874b",
+  muted:   "#4a5268",
+  text:    "#c8cdd8",
+  bright:  "#eef0f5",
+  red:     "#e05252",
+};
+
 export default function NewsDesk() {
-  const { sources, ...sourceList } = useSources();
+  const [notice, setNotice] = useState(null);
+  const noticeId = useRef(0);
+  const showNotice = (message, onUndo) => setNotice({ id: ++noticeId.current, message, onUndo });
+
+  const sourceList = useSources();
+  const { sources } = sourceList;
   const { articles, srcStatus, fetching, refresh } = useArticles(sources);
   const {
-    dismissed, dismiss, undismiss, clearAllDismissed,
-    blocked, blockDomain, unblockDomain,
-    prefs, likeArticle, dislikeArticle, unlikeArticle, undislikeArticle,
+    dismissed, blocked, undismiss, unblockDomain,
+    prefs, likeArticle, dislikeArticle, unlikeArticle, undislikeArticle, ...lists
   } = usePrefs();
-  const { summaries, summarizing, summaryErrors, summarize, digest, digestLoading, ...ai } = useAI();
+  const {
+    summaries, summarizing, summaryErrors, summarize,
+    digest, digestCreatedAt, digestLoading, ...ai
+  } = useAI(showNotice);
 
   const [activeSrc, setActiveSrc]     = useState(null);
   const [showDismissed, setShowDismissed] = useState(false);
@@ -61,13 +77,35 @@ export default function NewsDesk() {
       ::-webkit-scrollbar-track { background: transparent; }
       ::-webkit-scrollbar-thumb { background: #1e2230; border-radius: 2px; }
       .nd-inp::placeholder { color: #4a5268; }
+      @media (max-width: 768px) { .nd-inp::placeholder { color: #8a93a8; } }
       .nd-inp:focus { border-color: #e8874b !important; }
       .nd-inp { outline: none; }
     `;
     document.head.appendChild(style);
   }, []);
 
-  const runDigest = () => ai.runDigest(allSources, prefs);
+  const dismiss = (id) => {
+    lists.dismiss(id);
+    showNotice("Dismissed", () => undismiss(id));
+  };
+
+  const blockDomain = (link) => {
+    const domain = getDomain(link);
+    if (!domain) return;
+    lists.blockDomain(domain);
+    showNotice(`Blocked ${domain}`, () => unblockDomain(domain));
+  };
+
+  const clearAllDismissed = () => {
+    const cleared = [...dismissed];
+    lists.clearAllDismissed();
+    showNotice("Restored all dismissed", () => lists.dismiss(...cleared));
+  };
+
+  const runDigest = () => {
+    if (allSources.length > 0) ai.runDigest(allSources, prefs);
+    else showNotice(fetching ? "Feeds are still loading" : "No unread articles to pick from");
+  };
 
   const openDigest = () => {
     setShowDigest(true);
@@ -75,11 +113,6 @@ export default function NewsDesk() {
     setShowDismissed(false);
     setShowBlocked(false);
     if (!digest && !digestLoading) runDigest();
-  };
-
-  const refreshAll = () => {
-    refresh();
-    setShuffledIds(null);
   };
 
   const addSource = () => {
@@ -90,10 +123,20 @@ export default function NewsDesk() {
   };
 
   const removeSource = (id) => {
+    const index = sources.findIndex(s => s.id === id);
+    if (index < 0) return;
+    const removed = sources[index];
     sourceList.removeSource(id);
     if (activeSrc === id) setActiveSrc(null);
     setShuffledIds(null);
+    showNotice(`Removed ${removed.name}`, () => {
+      sourceList.restoreSource(removed, index);
+      setShuffledIds(null);
+    });
   };
+
+  // Only a refresh you ask for resets the shuffle; the automatic one keeps it.
+  const refreshFeeds = () => { setShuffledIds(null); refresh(); };
 
   const shuffle = () => {
     setShuffledIds(declusterBySource(shuffleArray(allSources)).map(a => a.id));
@@ -132,7 +175,7 @@ export default function NewsDesk() {
         onAddSource={addSource}
         onRemoveSource={removeSource}
         onReorderSource={sourceList.reorderSources}
-        onRefresh={refreshAll}
+        onRefresh={refreshFeeds}
         onDismiss={dismiss}
         onUndismiss={undismiss}
         onBlock={blockDomain}
@@ -145,6 +188,9 @@ export default function NewsDesk() {
         onSummarize={summarize}
         onRunDigest={runDigest}
         countFor={countFor}
+        digestCreatedAt={digestCreatedAt}
+        notice={notice}
+        onCloseNotice={() => setNotice(null)}
       />
     );
   }
@@ -230,7 +276,7 @@ export default function NewsDesk() {
           ) : (
             <GhostBtn onClick={() => setShowAdd(true)} label="+ Add RSS source" />
           )}
-          <GhostBtn onClick={refreshAll} label="↻ Refresh all feeds" />
+          <GhostBtn onClick={refreshFeeds} label="↻ Refresh all feeds" />
         </div>
       </aside>
 
@@ -279,6 +325,7 @@ export default function NewsDesk() {
           ) : showDigest ? (
             <DigestPanel
               digest={digest}
+              createdAt={digestCreatedAt}
               loading={digestLoading}
               dismissed={dismissed}
               summaries={summaries}
@@ -333,7 +380,7 @@ export default function NewsDesk() {
   );
 }
 
-function DigestPanel({ digest, loading, dismissed, summaries, summarizing, summaryErrors, expandedId, likedIds, dislikedIds, onToggle, onSummarize, onDismiss, onBlock, onLike, onDislike, onUnlike, onUndislike }) {
+function DigestPanel({ digest, createdAt, loading, dismissed, summaries, summarizing, summaryErrors, expandedId, likedIds, dislikedIds, onToggle, onSummarize, onDismiss, onBlock, onLike, onDislike, onUnlike, onUndislike }) {
   if (loading) {
     return (
       <div style={{ display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", height:220, gap:12 }}>
@@ -353,7 +400,7 @@ function DigestPanel({ digest, loading, dismissed, summaries, summarizing, summa
   return (
     <div>
       <div style={{ marginBottom:18, padding:"10px 14px", background:"rgba(167,139,250,0.06)", border:"1px solid rgba(167,139,250,0.18)", borderRadius:8 }}>
-        <div style={{ fontSize:9, color:"#a78bfa", letterSpacing:"0.18em", textTransform:"uppercase", marginBottom:4 }}>▸ AI-curated · top 5 from {new Date().toLocaleDateString("en-US", { month:"short", day:"numeric" })}</div>
+        <div style={{ fontSize:9, color:"#a78bfa", letterSpacing:"0.18em", textTransform:"uppercase", marginBottom:4 }}>▸ AI-curated · top 5 from {new Date(createdAt ?? Date.now()).toLocaleDateString("en-US", { month:"short", day:"numeric" })}</div>
         <div style={{ fontSize:11, color:"#4a5268", lineHeight:1.6 }}>Claude ranked these as the stories most likely to catch your attention right now.</div>
       </div>
       {visible.map((pick, i) => (
@@ -463,6 +510,39 @@ function DigestCard({ rank, pick, isExpanded, summary, isSummarizing, summaryErr
         </button>
       </div>
     </div>
+  );
+}
+
+function BlockIcon({ size = 12, color }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 14 14" fill="none"
+         stroke={color} strokeWidth="1.6" strokeLinecap="round"
+         style={{ display:"block", flexShrink:0 }}>
+      <circle cx="7" cy="7" r="5.8" />
+      <line x1="2.9" y1="2.9" x2="11.1" y2="11.1" />
+    </svg>
+  );
+}
+
+function SignalFull({ color }) {
+  return (
+    <svg width="16" height="13" viewBox="0 0 16 13" fill={color} style={{ display:"block" }}>
+      <rect x="0"    y="9" width="3"   height="4"  rx="0.5"/>
+      <rect x="4.5"  y="6" width="3"   height="7"  rx="0.5"/>
+      <rect x="9"    y="3" width="3"   height="10" rx="0.5"/>
+      <rect x="13.5" y="0" width="2.5" height="13" rx="0.5"/>
+    </svg>
+  );
+}
+
+function SignalLow({ color }) {
+  return (
+    <svg width="16" height="13" viewBox="0 0 16 13" style={{ display:"block" }}>
+      <rect x="0"    y="9" width="3"   height="4"  rx="0.5" fill={color}/>
+      <rect x="4.5"  y="6" width="3"   height="7"  rx="0.5" fill={color} opacity="0.2"/>
+      <rect x="9"    y="3" width="3"   height="10" rx="0.5" fill={color} opacity="0.2"/>
+      <rect x="13.5" y="0" width="2.5" height="13" rx="0.5" fill={color} opacity="0.2"/>
+    </svg>
   );
 }
 

@@ -3,6 +3,8 @@ import { load, save } from "./storage.js";
 
 const KEY = "nd-articles";
 const MAX_PER_SOURCE = 25;
+const STALE_MS = 30 * 60_000;
+const LOAD_TIMEOUT_MS = 60_000;
 
 const newestFirst = (a, b) => new Date(b.pubDate) - new Date(a.pubDate);
 
@@ -32,13 +34,19 @@ function mergeSource(articles, sourceId, fresh) {
 export function useArticles(sources) {
   const [stored, setStored]       = useState(() => load(KEY, []));
   const [srcStatus, setSrcStatus] = useState({});
-  const [pending, setPending]     = useState(null); // null until the first load starts
+  const [loading, setLoading]     = useState(null); // source ids; null until the first load starts
   const requested = useRef(new Map());              // source id -> URL already fetched
-  const fetching = pending !== 0;
+  const newest    = useRef(new Map());              // source id -> its most recent request
+  const startedAt = useRef(0);
+  const okAt      = useRef(0);
+  const fetching = loading === null || sources.some(s => loading.includes(s.id));
 
   const fetchFeeds = (list, options) => {
-    setPending(n => (n ?? 0) + list.length);
+    if (list.length > 0) startedAt.current = Date.now();
+    setLoading(prev => [...new Set([...(prev ?? []), ...list.map(s => s.id)])]);
     list.forEach(async (src) => {
+      const request = Symbol();
+      newest.current.set(src.id, request);
       let status = "error";
       try {
         const r = await fetch(`/api/feed?url=${encodeURIComponent(src.url)}`, options);
@@ -46,11 +54,13 @@ export function useArticles(sources) {
         if (d.status === "ok") {
           const fresh = (d.items || []).map(item => toArticle(src, item));
           setStored(prev => mergeSource(prev, src.id, fresh));
+          okAt.current = Date.now();
           status = "ok";
         }
       } catch {}
+      if (newest.current.get(src.id) !== request) return; // a later refresh is still running
       setSrcStatus(p => ({ ...p, [src.id]: status }));
-      setPending(n => n - 1);
+      setLoading(prev => prev.filter(id => id !== src.id));
     });
   };
 
@@ -62,8 +72,21 @@ export function useArticles(sources) {
     fetchFeeds(missing);
   }, [sources]);
 
-  // Refreshing by hand skips the browser cache that /api/feed allows.
+  // Skips the browser cache that /api/feed allows.
   const refresh = () => fetchFeeds(sources, { cache: "reload" });
+
+  // iOS keeps a home-screen app in memory for hours, so catch up on return.
+  const catchUp = useRef();
+  catchUp.current = () => {
+    // A load this old was cut off when iOS suspended the app.
+    const running = fetching && Date.now() - startedAt.current < LOAD_TIMEOUT_MS;
+    if (!running && Date.now() - okAt.current >= STALE_MS) refresh();
+  };
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") catchUp.current(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
 
   // Articles from removed sources go away with the source.
   const articles = useMemo(() => {

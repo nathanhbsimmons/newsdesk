@@ -80,6 +80,11 @@ export function useSources() {
 
   const removeSource = (id) => change(latest.current.filter(s => s.id !== id));
 
+  const restoreSource = (source, index) => {
+    if (latest.current.some(s => s.id === source.id)) return;
+    change([...latest.current.slice(0, index), source, ...latest.current.slice(index)]);
+  };
+
   const reorderSources = (fromId, toId) => {
     const next = [...latest.current];
     const from = next.findIndex(s => s.id === fromId);
@@ -89,5 +94,5 @@ export function useSources() {
     change(next);
   };
 
-  return { sources, addSource, removeSource, reorderSources };
+  return { sources, addSource, removeSource, restoreSource, reorderSources };
 }

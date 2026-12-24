@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { getDomain } from "../utils.js";
 import { useStoredState } from "./storage.js";
 
 const MAX_SIGNALS = 50;
@@ -9,7 +8,7 @@ function useStoredSet(key) {
   const set = useMemo(() => new Set(list), [list]);
   return {
     set,
-    add:    (v) => setList(prev => prev.includes(v) ? prev : [...prev, v]),
+    add:    (...values) => setList(prev => [...new Set([...prev, ...values])]),
     remove: (v) => setList(prev => prev.filter(x => x !== v)),
     clear:  () => setList([]),
   };
@@ -39,7 +38,7 @@ export function usePrefs() {
     clearAllDismissed: dismissed.clear,
 
     blocked: blocked.set,
-    blockDomain: (link) => { const domain = getDomain(link); if (domain) blocked.add(domain); },
+    blockDomain: blocked.add,
     unblockDomain: blocked.remove,
 
     prefs,

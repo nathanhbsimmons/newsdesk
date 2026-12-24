@@ -108,7 +108,6 @@ newsdesk/
 │   ├── NewsDesk.jsx   # Desktop layout; connects the hooks to both layouts
 │   ├── MobileNewsDesk.jsx  # Mobile layout
 │   ├── hooks/         # Sources and sync, articles, preferences, AI calls, localStorage
-│   ├── ui/            # Colors and icons shared by both layouts
 │   ├── useVisibleArticles.js  # Which articles are shown, counted and sent to the digest
 │   └── utils.js       # strip() and ago() helpers
 ├── public/
