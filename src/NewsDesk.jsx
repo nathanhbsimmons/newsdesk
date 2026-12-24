@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { strip, ago, getDomain, shuffleArray, declusterBySource, hslToHex } from "./utils.js";
 import { useVisibleArticles } from "./useVisibleArticles.js";
 import MobileApp from "./MobileNewsDesk.jsx";
@@ -78,6 +78,8 @@ export default function NewsDesk() {
   const [prefs, setPrefs]             = useState({ liked: [], disliked: [] });
   const [dragSrcId, setDragSrcId]     = useState(null);
   const [dragOverId, setDragOverId]   = useState(null);
+  // Uploading before a successful read could replace a list we never saw.
+  const serverRead = useRef(false);
 
   const { visible, allSources, countFor } = useVisibleArticles({
     articles, dismissed, blocked, activeSrc, showDismissed, shuffledIds,
@@ -135,8 +137,9 @@ export default function NewsDesk() {
   useEffect(() => {
     if (!storageOk) return;
     fetch("/api/prefs")
-      .then(r => r.json())
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then(d => {
+        serverRead.current = true;
         if (!d.data) {
           // Server has no data yet — seed it from whatever is currently loaded
           // (handles sources that existed before sync was introduced)
@@ -173,6 +176,7 @@ export default function NewsDesk() {
   }, [storageOk]);
 
   const syncSourcesRemote = (next) => {
+    if (!serverRead.current) return;
     fetch("/api/prefs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

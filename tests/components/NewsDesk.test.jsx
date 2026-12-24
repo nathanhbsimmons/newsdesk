@@ -565,6 +565,26 @@ describe("Server sync", () => {
     });
   });
 
+  // A failed read must never be mistaken for "nothing saved yet": uploading this
+  // device's list would replace the real one.
+  it.each([
+    ["an error reply", () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ status: "error" }) })],
+    ["a signed-out reply", () => Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({ error: "Not signed in" }) })],
+    ["a network failure", () => Promise.reject(new Error("offline"))],
+  ])("never uploads sources after %s, even when one is added", async (_name, failedRead) => {
+    const base = setupFetch();
+    vi.stubGlobal("fetch", vi.fn((url, opts) =>
+      url === "/api/prefs" && opts?.method !== "POST" ? failedRead() : base(url, opts)));
+    render(<NewsDesk />);
+    await waitForArticles();
+    fireEvent.click(screen.getByText("+ Add RSS source"));
+    fireEvent.change(screen.getByPlaceholderText("Source name"), { target: { value: "Local Only" } });
+    fireEvent.change(screen.getByPlaceholderText("RSS feed URL"), { target: { value: "https://local.example/rss" } });
+    fireEvent.click(screen.getByText("Add feed"));
+    await within(sidebarNav()).findByText("Local Only");
+    expect(fetch.mock.calls.filter(([u, o]) => u === "/api/prefs" && o?.method === "POST")).toHaveLength(0);
+  });
+
   it("reorders sources when server returns legacy sourceOrder", async () => {
     // Default sources: tldr, platformer, 404media, pragmatic, techmeme, devto
     // Server says put techmeme first

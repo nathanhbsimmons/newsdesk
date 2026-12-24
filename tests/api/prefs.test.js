@@ -6,7 +6,7 @@ vi.mock("@vercel/blob", () => ({
 }));
 
 import { get, put } from "@vercel/blob";
-import handler from "../../api/prefs.js";
+import { handler } from "../../api/prefs.js";
 
 function makeRes() {
   const res = {};
@@ -74,15 +74,16 @@ describe("GET /api/prefs", () => {
     expect(get).toHaveBeenCalledWith("newsdesk-prefs.json", { access: "private" });
   });
 
-  it("returns data: null when get() throws", async () => {
+  it("reports an error, not empty data, when get() throws", async () => {
     process.env.BLOB_READ_WRITE_TOKEN = "test-token";
     get.mockRejectedValueOnce(new Error("network error"));
     const res = makeRes();
     await handler(makeReq("GET"), res);
-    expect(res.json).toHaveBeenCalledWith({ status: "ok", data: null });
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json.mock.calls[0][0]).toMatchObject({ status: "error" });
   });
 
-  it("returns data: null when stream JSON parse fails", async () => {
+  it("reports an error, not empty data, when the stored JSON is corrupt", async () => {
     process.env.BLOB_READ_WRITE_TOKEN = "test-token";
     const badBytes = new TextEncoder().encode("not-json{{{");
     get.mockResolvedValueOnce({
@@ -92,7 +93,8 @@ describe("GET /api/prefs", () => {
     });
     const res = makeRes();
     await handler(makeReq("GET"), res);
-    expect(res.json).toHaveBeenCalledWith({ status: "ok", data: null });
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json.mock.calls[0][0]).toMatchObject({ status: "error" });
   });
 });
 

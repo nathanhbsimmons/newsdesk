@@ -1,4 +1,10 @@
-export default async function handler(req, res) {
+import { withAuth } from "../server/auth.js";
+
+// Used when DIGEST_PROFILE is unset. Personal details belong in that variable,
+// never here: this repository is public.
+const DEFAULT_PROFILE = "An experienced software engineer who follows AI, developer tools, web development and startups.";
+
+export async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }
@@ -22,44 +28,14 @@ export default async function handler(req, res) {
 
 ## Who you're curating for
 
-**Professionally:**
-- Engineering manager at a fintech company building banking software for community banks and credit unions
-- Individual contributor focused on front-end web development (React, TypeScript)
-- Manages a distributed US/Philippines team using GitHub Copilot with Claude models as their AI coding toolchain
-- Deeply engaged in agentic coding workflows — uses Claude Code daily, thinks a lot about context engineering, prompt engineering, and multi-agent setups
-- Pursuing a CS degree (graduating Dec 2026), currently taking SQL and computer security coursework
-- Building a startup: a reciprocity-based professional community platform targeting career pivoters, still in early validation/Mom Test phase
-- Also building personal projects: a personal scheduling tool (Skejjy) and a spelling practice app for his daughter
-
-**What you read about in tech:**
-- AI and the future of software engineering — not hype pieces, but substantive takes from credible engineers (you think about this the way Karpathy, Kent Beck, Yegge, and Fowler think about it)
-- LLM capabilities, context windows, agent frameworks, prompt/context engineering
-- Fintech, banking infrastructure, community banking, credit union technology
-- Front-end web development, React ecosystem
-- Startup building, product validation, community platform design, bootstrapping
-- Cybersecurity (academic interest + professional relevance)
-- Decentralized/federated social networks (Fediverse, ActivityPub)
-- Open source tooling, developer experience
-
-**Personal passions (surface these articles too — this is not all work):**
-- Film photography — analog, 35mm, cameras (Nikon F100, Olympus XA2), film stocks (Ilford HP5, Kodak Portra), darkroom, mail-order labs, street and documentary photography aesthetics
-- Music — plays guitar and writes songs, deep Grateful Dead fan, identifies as "elder emo," listens to Broadway, has eclectic taste; interested in music production and songwriting craft
-- Film and TV — watches broadly, writes Letterboxd reviews, cares about craft and storytelling
-- Board games — plays regularly, follows the hobby
-- 3D printing and maker/tinkerer culture
-- NFL dynasty fantasy football — plays in a superflex IDP league, thinks analytically about roster construction and trade value
-- San Antonio Spurs
-- Biblical scholarship and the historical-critical method (e.g., the Ehrman/Kruger methodological debate)
-- Retro computing and early internet nostalgia
-- Gulf Coast / Texas culture (lives in Galveston)
-- Parenting — dad of two young girls
+${process.env.DIGEST_PROFILE || DEFAULT_PROFILE}
 
 ## How to score articles
 
 Prioritize articles that are:
 1. Substantive and written for smart, experienced practitioners — not beginner explainers or surface-level takes
-2. About something actively relevant to your work or projects right now (AI coding tools, fintech, front-end, startup building)
-3. About a personal passion where the piece goes deep (analog photography, music craft, Grateful Dead, film)
+2. About something actively relevant to the reader's work or projects right now
+3. About one of the reader's personal interests, where the piece goes deep
 4. Surprising, counterintuitive, or nuanced — pieces that challenge conventional thinking
 5. Timely but not just "trending" — news you'd actually act on or think about, not just noise
 
@@ -118,3 +94,5 @@ ${list}`;
     return res.status(500).json({ error: err.message ?? "Internal error" });
   }
 }
+
+export default withAuth(handler);
