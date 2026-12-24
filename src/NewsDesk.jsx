@@ -43,6 +43,7 @@ const K_DIGEST  = "nd-digest";
 
 const MAX_SAVED_SUMMARIES = 100;
 const STALE_MS = 30 * 60_000;
+const LOAD_TIMEOUT_MS = 60_000;
 
 const C = {
   bg:      "#0b0d12",
@@ -85,7 +86,7 @@ export default function NewsDesk() {
   const [dragOverId, setDragOverId]   = useState(null);
   const [notice, setNotice]           = useState(null);
   const noticeId = useRef(0);
-  const feedLoad = useRef({ running: false, okAt: 0 });
+  const feedLoad = useRef({ startedAt: 0, okAt: 0 }); // startedAt is 0 when idle
   const savedSummaries = useRef([]); // [id, { text, at }] pairs, newest first
 
   const showNotice = (message, onUndo) => setNotice({ id: ++noticeId.current, message, onUndo });
@@ -206,7 +207,7 @@ export default function NewsDesk() {
     if (!storageOk) return;
     let alive = true;
     let anyOk = false;
-    feedLoad.current.running = true;
+    feedLoad.current.startedAt = Date.now();
     setFetching(true);
     (async () => {
       const allFresh = [];
@@ -255,7 +256,7 @@ export default function NewsDesk() {
         try { localStorage.setItem(K_ART, JSON.stringify(merged)); } catch {}
         return merged;
       });
-      feedLoad.current.running = false;
+      feedLoad.current.startedAt = 0;
       if (anyOk) feedLoad.current.okAt = Date.now();
       setFetching(false);
     })();
@@ -266,7 +267,9 @@ export default function NewsDesk() {
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
-      const { running, okAt } = feedLoad.current;
+      const { startedAt, okAt } = feedLoad.current;
+      // A load this old was cut off when iOS suspended the app.
+      const running = Date.now() - startedAt < LOAD_TIMEOUT_MS;
       if (!running && Date.now() - okAt >= STALE_MS) setTick(t => t + 1);
     };
     document.addEventListener("visibilitychange", onVisible);
@@ -381,7 +384,10 @@ export default function NewsDesk() {
 
   const runDigest = async () => {
     const unread = articles.filter(a => isArticleVisible(a, { dismissed, blocked, activeSrc: null }));
-    if (unread.length === 0) return;
+    if (unread.length === 0) {
+      showNotice(fetching ? "Feeds are still loading" : "No unread articles to pick from");
+      return;
+    }
     // A failed or empty reply keeps the digest you already have.
     const fail = () => {
       if (digest?.length) showNotice("Couldn't update digest");
@@ -469,7 +475,10 @@ export default function NewsDesk() {
   const countFor = (id) =>
     articles.filter(a => isArticleVisible(a, { dismissed, blocked, activeSrc: id })).length;
 
-  useEffect(() => { setShuffledIds(null); }, [sourcesVersion, tick]);
+  useEffect(() => { setShuffledIds(null); }, [sourcesVersion]);
+
+  // Only a refresh you ask for resets the shuffle; the automatic one keeps it.
+  const refreshFeeds = () => { setShuffledIds(null); setTick(t => t + 1); };
 
   const allSourcesVisible = articles.filter(a => isArticleVisible(a, { dismissed, blocked, activeSrc: null }));
   const shuffle = () => {
@@ -509,7 +518,7 @@ export default function NewsDesk() {
         onAddSource={addSource}
         onRemoveSource={removeSource}
         onReorderSource={reorderSources}
-        onRefresh={() => setTick(t => t + 1)}
+        onRefresh={refreshFeeds}
         onDismiss={dismiss}
         onUndismiss={undismiss}
         onBlock={blockDomain}
@@ -615,7 +624,7 @@ export default function NewsDesk() {
           ) : (
             <GhostBtn onClick={() => setShowAdd(true)} label="+ Add RSS source" />
           )}
-          <GhostBtn onClick={() => setTick(t => t + 1)} label="↻ Refresh all feeds" />
+          <GhostBtn onClick={refreshFeeds} label="↻ Refresh all feeds" />
         </div>
       </aside>
 

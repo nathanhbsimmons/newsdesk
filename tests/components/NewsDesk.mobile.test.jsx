@@ -300,6 +300,32 @@ describe("Reopening the app", () => {
     expect(await screen.findByText("Alpha Story")).toBeInTheDocument();
   });
 
+  it("keeps a shuffled order, adding new stories at the end", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0); // two items: always swaps them
+    await openAndLoad();
+    const titles = () => screen.getAllByRole("link").map(a => a.textContent);
+    fireEvent.click(screen.getByLabelText("Shuffle"));
+    const shuffled = titles();
+    const newest = new Date(new Date(FEED_ONE[0].pubDate).getTime() + HOUR).toISOString();
+    const withNew = [{ ...item("Gamma Story", "https://gamma.test/9", 0), pubDate: newest }, ...FEED_ONE];
+    fetch.mockImplementation((url) => json({ status: "ok", items: url.includes("one.test") ? withNew : [] }));
+    vi.setSystemTime(START + 31 * MIN);
+    setVisibility("visible");
+    await screen.findByText("Gamma Story");
+    expect(titles()).toEqual([...shuffled, "Gamma Story"]);
+    fireEvent.click(screen.getByLabelText("Refresh feeds"));
+    expect(titles()[0]).toBe("Gamma Story");
+  });
+
+  it("refreshes even if iOS suspended the app in the middle of loading", async () => {
+    fetch.mockImplementation(() => new Promise(() => {})); // never settles
+    render(<NewsDesk />);
+    await waitFor(() => expect(feedCalls()).toBe(3));
+    vi.setSystemTime(START + 60 * MIN);
+    setVisibility("visible");
+    await waitFor(() => expect(feedCalls()).toBe(6));
+  });
+
   it("stops listening when unmounted", async () => {
     const { unmount } = await openAndLoad();
     const before = feedCalls();
@@ -308,5 +334,16 @@ describe("Reopening the app", () => {
     setVisibility("visible");
     await new Promise(r => setTimeout(r, 30));
     expect(feedCalls()).toBe(before);
+  });
+});
+
+describe("Digest with nothing to pick from", () => {
+  it("says so instead of ignoring the tap", async () => {
+    localStorage.setItem("nd-dismissed", JSON.stringify(["one::https://alpha.test/1", "one::https://beta.test/2"]));
+    render(<NewsDesk />);
+    await screen.findByText("0 unread");
+    fireEvent.click(screen.getByText("Digest"));
+    expect(screen.getByRole("status")).toHaveTextContent("No unread articles to pick from");
+    expect(callsTo("/api/digest").length).toBe(0);
   });
 });

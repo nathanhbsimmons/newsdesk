@@ -288,7 +288,7 @@ const SWIPE_DISMISS_THRESHOLD = 90;
 const SWIPE_CLIP_THRESHOLD = 90;
 const CLICK_AFTER_DRAG_MS = 500;
 
-function SwipeableCard({ onDismiss, onSwipeLeft, disabled, children }) {
+function SwipeableCard({ articleId, onDismiss, onSwipeLeft, disabled, children }) {
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const start = useRef({ x: 0, y: 0 });
@@ -336,7 +336,7 @@ function SwipeableCard({ onDismiss, onSwipeLeft, disabled, children }) {
   };
 
   return (
-    <div style={{ position: "relative", overflow: "hidden" }}>
+    <div data-article-id={articleId} style={{ position: "relative", overflow: "hidden" }}>
       <div style={{
         position: "absolute", inset: 0, display: "flex", alignItems: "center",
         padding: "0 18px", background: "rgba(240,106,106,0.14)", color: MC.red,
@@ -428,7 +428,7 @@ function MobileFeedCard({ article, isDismissed, isExpanded, summary, isSummarizi
                           isLiked, isDisliked, onToggle, onSummarize,
                           onDismiss, onUndismiss, onSwipeLeft, onMore, onLike, onDislike, onUnlike, onUndislike }) {
   return (
-    <SwipeableCard onDismiss={onDismiss} onSwipeLeft={onSwipeLeft} disabled={isDismissed}>
+    <SwipeableCard articleId={article.id} onDismiss={onDismiss} onSwipeLeft={onSwipeLeft} disabled={isDismissed}>
       <div style={{ background: MC.surf, borderBottom: `1px solid ${MC.border}` }}>
         <CardHeader article={article} isExpanded={isExpanded} onToggle={onToggle} />
         <Headline article={article} isDismissed={isDismissed} clamp={!isExpanded} />
@@ -469,7 +469,7 @@ function MobileDigestCard({ rank, pick, isExpanded, summary, isSummarizing, summ
                             onDismiss, onSwipeLeft, onMore, onLike, onDislike, onUnlike, onUndislike }) {
   const { article, reason } = pick;
   return (
-    <SwipeableCard onDismiss={onDismiss} onSwipeLeft={onSwipeLeft}>
+    <SwipeableCard articleId={article.id} onDismiss={onDismiss} onSwipeLeft={onSwipeLeft}>
       <div style={{ background: MC.surf, borderBottom: `1px solid ${MC.border}` }}>
         <CardHeader article={article} rank={rank} isExpanded={isExpanded} onToggle={onToggle} />
         <Headline article={article} />
@@ -743,16 +743,38 @@ export default function MobileApp({
 }) {
   const [tab, setTab] = useState("feed");
 
-  // The feed unmounts on other tabs, so its scroll offset is kept here.
+  // The feed unmounts on other tabs, so its scroll offset is kept here, along
+  // with the first card on screen: new stories arriving above must not move it.
   const feedRef = useRef(null);
   const feedTop = useRef(0);
+  const anchor = useRef(null);
+  const recordPosition = () => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    feedTop.current = feed.scrollTop;
+    const edge = feed.getBoundingClientRect().top;
+    const card = [...feed.querySelectorAll("[data-article-id]")]
+      .find(c => c.getBoundingClientRect().bottom > edge);
+    anchor.current = card
+      ? { id: card.dataset.articleId, offset: card.getBoundingClientRect().top - edge }
+      : null;
+  };
   useLayoutEffect(() => {
-    if (feedRef.current) feedRef.current.scrollTop = feedTop.current;
-  }, [tab]);
+    const feed = feedRef.current;
+    if (!feed) return;
+    feed.scrollTop = feedTop.current;
+    if (feedTop.current === 0 || !anchor.current) return;
+    const card = [...feed.querySelectorAll("[data-article-id]")]
+      .find(c => c.dataset.articleId === anchor.current.id);
+    if (!card) return;
+    const offset = card.getBoundingClientRect().top - feed.getBoundingClientRect().top;
+    feed.scrollTop += offset - anchor.current.offset;
+  }, [tab, articles]);
   useLayoutEffect(() => {
-    feedTop.current = 0;
     if (feedRef.current) feedRef.current.scrollTop = 0;
+    feedTop.current = 0;
   }, [activeSrc, showDismissed]);
+  useLayoutEffect(recordPosition); // after every render, once the position is settled
 
   const likedIds    = new Set(prefs.liked.map(a => a.id));
   const dislikedIds = new Set(prefs.disliked.map(a => a.id));
@@ -811,8 +833,8 @@ export default function MobileApp({
           <div
             ref={feedRef}
             data-testid="feed-scroll"
-            onScroll={e => { feedTop.current = e.currentTarget.scrollTop; }}
-            style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
+            onScroll={recordPosition}
+            style={{ flex: 1, overflowY: "auto", overflowAnchor: "none", WebkitOverflowScrolling: "touch" }}>
             {showDismissed && dismissed.size > 0 && (
               <div style={{ display: "flex", justifyContent: "flex-end", padding: "8px 14px 2px" }}>
                 <button onClick={onClearDismissed}

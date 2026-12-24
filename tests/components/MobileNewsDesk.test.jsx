@@ -966,3 +966,42 @@ describe("MobileApp — digest date and refresh button", () => {
     expect(screen.getByText(/finished this digest/i)).toBeInTheDocument();
   });
 });
+
+describe("MobileApp — new stories arriving while reading", () => {
+  const NEW = { ...ARTICLES[0], id: "tldr::new", title: "Brand New", link: "https://example.com/new", pubDate: new Date(Date.now() + 1000).toISOString() };
+  const feed = () => screen.getByTestId("feed-scroll");
+  const scrollTo = (top) => { feed().scrollTop = top; fireEvent.scroll(feed()); };
+
+  // jsdom has no layout: give every card a height of 200px.
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      const cards = [...document.querySelectorAll("[data-article-id]")];
+      const i = cards.indexOf(this);
+      const top = i < 0 ? 0 : i * 200 - feed().scrollTop;
+      return { top, bottom: top + 200 };
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("keeps the card you are reading in place", () => {
+    const { rerender } = render(<MobileApp {...makeProps()} />);
+    scrollTo(250);
+    rerender(<MobileApp {...makeProps({ articles: [NEW, ...ARTICLES] })} />);
+    expect(feed().scrollTop).toBe(450);
+  });
+
+  it("keeps it in place when they arrive on another tab", () => {
+    const { rerender } = render(<MobileApp {...makeProps()} />);
+    scrollTo(250);
+    fireEvent.click(screen.getByText("Sources"));
+    rerender(<MobileApp {...makeProps({ articles: [NEW, ...ARTICLES] })} />);
+    fireEvent.click(screen.getByText("Feed"));
+    expect(feed().scrollTop).toBe(450);
+  });
+
+  it("shows them if you are at the top", () => {
+    const { rerender } = render(<MobileApp {...makeProps()} />);
+    rerender(<MobileApp {...makeProps({ articles: [NEW, ...ARTICLES] })} />);
+    expect(feed().scrollTop).toBe(0);
+  });
+});
