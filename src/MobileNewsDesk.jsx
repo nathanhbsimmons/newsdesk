@@ -407,8 +407,8 @@ function Headline({ article, isDismissed, clamp }) {
   return (
     <a
       href={article.link} target="_blank" rel="noreferrer"
-      style={{
-        margin: "0 16px 8px",
+      style={{ display: "block", minHeight: 44, padding: "0 16px 8px", textDecoration: "none" }}>
+      <span style={{
         fontFamily: "'Bitter', Georgia, serif",
         fontSize: TYPE.title, lineHeight: 1.4, fontWeight: 600,
         color: isDismissed ? MC.muted : MC.bright,
@@ -417,7 +417,8 @@ function Headline({ article, isDismissed, clamp }) {
         WebkitLineClamp: clamp ? 3 : "unset",
         WebkitBoxOrient: "vertical", overflow: clamp ? "hidden" : "visible",
       }}>
-      {article.title}
+        {article.title}
+      </span>
     </a>
   );
 }

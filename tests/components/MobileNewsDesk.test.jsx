@@ -867,6 +867,11 @@ describe("MobileApp — headline link", () => {
     expect(screen.queryByText(/Read/)).not.toBeInTheDocument();
   });
 
+  it("is at least 44px tall, even for a one-line headline", () => {
+    render(<MobileApp {...makeProps()} />);
+    expect(parseInt(link().style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+  });
+
   it("does the same on digest cards", () => {
     render(<MobileApp {...makeProps({ digest: [{ index: 1, reason: "Pick", article: ARTICLES[0] }] })} />);
     fireEvent.click(screen.getByText("Digest"));
