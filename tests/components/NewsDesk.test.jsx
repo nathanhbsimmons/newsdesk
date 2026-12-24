@@ -474,15 +474,17 @@ describe("AI Summary", () => {
     await screen.findByText("Incredible insight here.");
   });
 
-  it("shows '✓ Summarized' on the button after completion", async () => {
+  it("removes that card's AI button after completion", async () => {
     vi.stubGlobal("fetch", setupFetch({ summarizeResponse: summaryOk() }));
     render(<NewsDesk />);
     await waitForArticles();
+    const before = screen.getAllByText("✦ AI Summary").length;
     fireEvent.click(screen.getAllByText("✦ AI Summary")[0]);
-    await screen.findByText("✓ Summarized");
+    await screen.findByText("AI summary text.");
+    expect(screen.getAllByText("✦ AI Summary").length).toBe(before - 1);
   });
 
-  it("shows 'Summary unavailable.' on fetch error", async () => {
+  it("offers Retry on fetch error", async () => {
     vi.stubGlobal("fetch", vi.fn((url) => {
       if (url === "/api/summarize") return Promise.reject(new Error("net fail"));
       return Promise.resolve(feedOk());
@@ -490,21 +492,7 @@ describe("AI Summary", () => {
     render(<NewsDesk />);
     await waitForArticles();
     fireEvent.click(screen.getAllByText("✦ AI Summary")[0]);
-    await screen.findByText("Summary unavailable.");
-  });
-
-  it("does not call summarize again if button is already summarized", async () => {
-    vi.stubGlobal("fetch", setupFetch({ summarizeResponse: summaryOk() }));
-    render(<NewsDesk />);
-    await waitForArticles();
-    fireEvent.click(screen.getAllByText("✦ AI Summary")[0]);
-    await screen.findByText("✓ Summarized");
-    const callsBefore = fetch.mock.calls.filter(([u]) => u === "/api/summarize").length;
-    fireEvent.click(screen.getAllByText("✓ Summarized")[0]);
-    await waitFor(() => {
-      const callsAfter = fetch.mock.calls.filter(([u]) => u === "/api/summarize").length;
-      expect(callsAfter).toBe(callsBefore);
-    });
+    await screen.findByText("⚠ Retry");
   });
 });
 

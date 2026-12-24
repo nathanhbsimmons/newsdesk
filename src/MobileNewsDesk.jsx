@@ -3,6 +3,7 @@
 // All state + handlers are passed in as props from the parent NewsDesk component.
 
 import { useState, useEffect, useRef } from "react";
+import { ago, isArticleVisible, orderArticles, buildObsidianClipUrl } from "./utils.js";
 
 function LoadingDots() {
   const [step, setStep] = useState(0);
@@ -18,11 +19,6 @@ function LoadingDots() {
     </span>
   );
 }
-import { ago, isWithinWindow, orderArticles, buildObsidianClipUrl } from "./utils.js";
-
-const getDomain = (url) => {
-  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return null; }
-};
 
 // ── Design tokens (mirrors desktop C object) ────────────────────────────────
 const MC = {
@@ -740,14 +736,9 @@ export default function MobileApp({
     if (t === "digest" && !digest && !digestLoading) onRunDigest();
   };
 
-  const filtered = articles.filter(a => {
-    if (showDismissed) return dismissed.has(a.id);
-    if (dismissed.has(a.id)) return false;
-    if (blocked && blocked.has(getDomain(a.link))) return false;
-    if (activeSrc && a.sourceId !== activeSrc) return false;
-    if (!isWithinWindow(a.pubDate, activeSrc)) return false;
-    return true;
-  });
+  const filtered = articles.filter(a =>
+    showDismissed ? dismissed.has(a.id) : isArticleVisible(a, { dismissed, blocked, activeSrc })
+  );
   const visible = (!activeSrc && !showDismissed) ? orderArticles(filtered, { shuffledIds }) : filtered;
 
   return (

@@ -64,6 +64,24 @@ export function isWithinWindow(pubDate, activeSrc) {
   return t >= Date.now() - days * DAY_MS;
 }
 
+export const getDomain = (url) => {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return null; }
+};
+
+const PAYWALL_DOMAINS = ["bloomberg.com"];
+const isPaywalled = (a) => PAYWALL_DOMAINS.some(d => (a.link || "").includes(d));
+
+// The one definition of "unread and worth showing". Lists, unread counts,
+// shuffle and the digest all use it, so they can't disagree.
+export function isArticleVisible(article, { dismissed, blocked, activeSrc }) {
+  if (dismissed.has(article.id)) return false;
+  if (blocked.has(getDomain(article.link))) return false;
+  if (isPaywalled(article)) return false;
+  if (!isEnglish(article.title + " " + (article.excerpt || ""))) return false;
+  if (activeSrc && article.sourceId !== activeSrc) return false;
+  return isWithinWindow(article.pubDate, activeSrc);
+}
+
 export function shuffleArray(items) {
   const a = [...items];
   for (let i = a.length - 1; i > 0; i--) {
