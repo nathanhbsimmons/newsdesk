@@ -241,3 +241,72 @@ describe("Saved summaries and digest", () => {
     expect(await screen.findByText("Worth it")).toBeInTheDocument();
   });
 });
+
+describe("Reopening the app", () => {
+  const START = new Date(2026, 11, 23, 9).getTime();
+  const MIN = 60_000;
+  const feedCalls = () => callsTo("/api/feed").length;
+  const setVisibility = (state) => {
+    Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+    fireEvent(document, new Event("visibilitychange"));
+  };
+  const openAndLoad = async () => {
+    const view = render(<NewsDesk />);
+    await screen.findByText(/\d+ unread/);
+    return view;
+  };
+
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: START }));
+  afterEach(() => { vi.useRealTimers(); delete document.visibilityState; });
+
+  it("refreshes feeds, but not the digest, after 31 minutes", async () => {
+    await openAndLoad();
+    const before = feedCalls();
+    vi.setSystemTime(START + 31 * MIN);
+    setVisibility("visible");
+    await waitFor(() => expect(feedCalls()).toBe(before * 2));
+    expect(callsTo("/api/digest").length).toBe(0);
+  });
+
+  it("does nothing after 29 minutes, or when the app is hidden", async () => {
+    await openAndLoad();
+    const before = feedCalls();
+    vi.setSystemTime(START + 29 * MIN);
+    setVisibility("visible");
+    vi.setSystemTime(START + 60 * MIN);
+    setVisibility("hidden");
+    await new Promise(r => setTimeout(r, 30));
+    expect(feedCalls()).toBe(before);
+  });
+
+  it("does not start a second refresh while one is running", async () => {
+    await openAndLoad();
+    const before = feedCalls();
+    fetch.mockImplementation(() => new Promise(() => {}));
+    vi.setSystemTime(START + 31 * MIN);
+    setVisibility("visible");
+    await waitFor(() => expect(feedCalls()).toBe(before * 2));
+    setVisibility("visible");
+    await new Promise(r => setTimeout(r, 30));
+    expect(feedCalls()).toBe(before * 2);
+  });
+
+  it("retries straight away if every feed failed last time", async () => {
+    const working = fetch.getMockImplementation();
+    fetch.mockImplementation((url) => url.startsWith("/api/feed") ? Promise.reject(new Error("offline")) : working(url));
+    await openAndLoad();
+    fetch.mockImplementation(working);
+    setVisibility("visible");
+    expect(await screen.findByText("Alpha Story")).toBeInTheDocument();
+  });
+
+  it("stops listening when unmounted", async () => {
+    const { unmount } = await openAndLoad();
+    const before = feedCalls();
+    unmount();
+    vi.setSystemTime(START + 60 * MIN);
+    setVisibility("visible");
+    await new Promise(r => setTimeout(r, 30));
+    expect(feedCalls()).toBe(before);
+  });
+});

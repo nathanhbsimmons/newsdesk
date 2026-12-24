@@ -42,6 +42,7 @@ const K_SUMS    = "nd-summaries";
 const K_DIGEST  = "nd-digest";
 
 const MAX_SAVED_SUMMARIES = 100;
+const STALE_MS = 30 * 60_000;
 
 const C = {
   bg:      "#0b0d12",
@@ -84,6 +85,7 @@ export default function NewsDesk() {
   const [dragOverId, setDragOverId]   = useState(null);
   const [notice, setNotice]           = useState(null);
   const noticeId = useRef(0);
+  const feedLoad = useRef({ running: false, okAt: 0 });
   const savedSummaries = useRef([]); // [id, { text, at }] pairs, newest first
 
   const showNotice = (message, onUndo) => setNotice({ id: ++noticeId.current, message, onUndo });
@@ -203,6 +205,8 @@ export default function NewsDesk() {
   useEffect(() => {
     if (!storageOk) return;
     let alive = true;
+    let anyOk = false;
+    feedLoad.current.running = true;
     setFetching(true);
     (async () => {
       const allFresh = [];
@@ -212,6 +216,7 @@ export default function NewsDesk() {
           const d = await r.json();
           if (!alive) return;
           if (d.status === "ok") {
+            anyOk = true;
             (d.items || []).forEach(item => allFresh.push({
               id:          `${src.id}::${item.guid || item.link}`,
               sourceId:    src.id,
@@ -250,10 +255,23 @@ export default function NewsDesk() {
         try { localStorage.setItem(K_ART, JSON.stringify(merged)); } catch {}
         return merged;
       });
+      feedLoad.current.running = false;
+      if (anyOk) feedLoad.current.okAt = Date.now();
       setFetching(false);
     })();
     return () => { alive = false; };
   }, [sources, tick, storageOk]);
+
+  // iOS keeps a home-screen app in memory for hours, so catch up on return.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const { running, okAt } = feedLoad.current;
+      if (!running && Date.now() - okAt >= STALE_MS) setTick(t => t + 1);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
 
   // Functional updates, so an Undo never writes back a stale snapshot.
   const updateDismissed = (change) => setDismissed(prev => {
