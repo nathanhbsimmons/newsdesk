@@ -96,6 +96,7 @@ export default function NewsDesk() {
       ::-webkit-scrollbar-track { background: transparent; }
       ::-webkit-scrollbar-thumb { background: #1e2230; border-radius: 2px; }
       .nd-inp::placeholder { color: #4a5268; }
+      @media (max-width: 768px) { .nd-inp::placeholder { color: #8a93a8; } }
       .nd-inp:focus { border-color: #e8874b !important; }
       .nd-inp { outline: none; }
     `;

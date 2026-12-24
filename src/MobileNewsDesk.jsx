@@ -4,7 +4,7 @@
 
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { ago, isArticleVisible, orderArticles, buildObsidianClipUrl } from "./utils.js";
-import { MC } from "./mobileTheme.js";
+import { MC, TYPE } from "./mobileTheme.js";
 import { NoticeBar } from "./MobileOverlays.jsx";
 
 function LoadingDots() {
@@ -26,13 +26,13 @@ function LoadingDots() {
 const mInput = {
   width: "100%", background: "#0b0d12", border: "1px solid #1e2230",
   color: "#c8cdd8", fontFamily: "'Noto Sans Nabataean', sans-serif",
-  fontSize: 14, padding: "11px 13px", borderRadius: 9, outline: "none",
+  fontSize: TYPE.input, padding: "11px 13px", borderRadius: 9, outline: "none",
   boxSizing: "border-box",
 };
 const mBtn = {
   width: "100%", background: "none", border: "1px solid #1e2230",
-  color: "#4a5268", fontFamily: "'Noto Sans Nabataean', sans-serif",
-  fontSize: 13, padding: "12px 16px", borderRadius: 9, cursor: "pointer",
+  color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif",
+  fontSize: TYPE.body, minHeight: 44, padding: "10px 16px", borderRadius: 9, cursor: "pointer",
   textAlign: "center", boxSizing: "border-box",
 };
 const iconBtn = {
@@ -42,9 +42,9 @@ const iconBtn = {
 };
 const rowBtn = {
   display: "flex", alignItems: "center", justifyContent: "center",
-  height: 33, padding: "0 11px", background: "transparent",
+  height: 44, padding: "0 13px", background: "transparent",
   border: "1px solid #1e2230", borderRadius: 7, cursor: "pointer",
-  fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: 12,
+  fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: TYPE.meta,
   gap: 4, whiteSpace: "nowrap", flexShrink: 0,
 };
 
@@ -91,8 +91,8 @@ function MobileSignal({ isLiked, isDisliked, onLike, onDislike, onUnlike, onUndi
         aria-label={isDisliked ? "Remove dislike" : "Dislike"}
         style={{
           ...iconBtn, width: 44, height: 44,
-          borderColor: isDisliked ? "rgba(224,82,82,0.3)"  : "transparent",
-          background:  isDisliked ? "rgba(224,82,82,0.08)" : "transparent",
+          borderColor: isDisliked ? "rgba(240,106,106,0.3)"  : "transparent",
+          background:  isDisliked ? "rgba(240,106,106,0.08)" : "transparent",
         }}>
         <SignalLow color={dislikeCol} />
       </button>
@@ -123,7 +123,7 @@ function MobileTopBar({ tab, unreadCount, fetching, onRefresh, activeSrc, showDi
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         {tab === "feed" && (
           <span style={{
-            fontSize: 11, color: MC.accent, padding: "3px 10px",
+            fontSize: TYPE.meta, color: MC.accent, padding: "3px 10px",
             background: "rgba(232,135,75,0.1)", border: "1px solid rgba(232,135,75,0.25)",
             borderRadius: 20, fontFamily: "'Noto Sans Nabataean', sans-serif",
           }}>
@@ -132,7 +132,7 @@ function MobileTopBar({ tab, unreadCount, fetching, onRefresh, activeSrc, showDi
         )}
         {tab === "digest" && (
           <span style={{
-            fontSize: 11, color: MC.purple, padding: "3px 10px",
+            fontSize: TYPE.meta, color: MC.purple, padding: "3px 10px",
             background: "rgba(167,139,250,0.1)", border: "1px solid rgba(167,139,250,0.25)",
             borderRadius: 20, fontFamily: "'Noto Sans Nabataean', sans-serif",
           }}>
@@ -163,54 +163,59 @@ function MobileTopBar({ tab, unreadCount, fetching, onRefresh, activeSrc, showDi
 }
 
 // ── Source filter pills (horizontal scroll) ─────────────────────────────────
+// A 30px capsule centred in a 44px tap target.
+function Pill({ active, color, onClick, children }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={active}
+      style={{
+        height: 44, minWidth: 44, padding: "0 3px", flexShrink: 0,
+        display: "flex", alignItems: "center", justifyContent: "center",
+        background: "transparent", border: "none", cursor: "pointer",
+      }}>
+      <span style={{
+        height: 30, padding: "0 12px", borderRadius: 15, whiteSpace: "nowrap",
+        display: "flex", alignItems: "center", gap: 5,
+        fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: TYPE.meta,
+        border: "1px solid",
+        background:  active ? `${color}1a` : "transparent",
+        borderColor: active ? `${color}55` : MC.border,
+        color:       active ? color : MC.muted,
+      }}>
+        {children}
+      </span>
+    </button>
+  );
+}
+
 function MobileSourcePills({ sources, activeSrc, showDismissed, countFor, onSelect }) {
   const allSrcs = [{ id: null, name: "All", color: MC.accent }, ...sources];
   return (
     <div style={{
       height: 48, flexShrink: 0,
       display: "flex", alignItems: "center",
-      overflowX: "auto", gap: 6, padding: "0 14px",
+      overflowX: "auto", padding: "0 11px",
       background: MC.surf, borderBottom: `1px solid ${MC.border}`,
       scrollbarWidth: "none", msOverflowStyle: "none",
       WebkitOverflowScrolling: "touch",
     }}>
       {allSrcs.map(src => {
-        const isActive = src.id === null ? (!activeSrc && !showDismissed) : activeSrc === src.id;
-        const count    = countFor(src.id);
+        const count = countFor(src.id);
         return (
-          <button
+          <Pill
             key={src.id ?? "__all"}
-            onClick={() => onSelect(src.id)}
-            style={{
-              height: 28, padding: "0 12px", borderRadius: 14,
-              flexShrink: 0, cursor: "pointer", whiteSpace: "nowrap",
-              fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: 11,
-              display: "flex", alignItems: "center", gap: 5,
-              border: "1px solid",
-              background: isActive ? `${src.color}1a`  : "transparent",
-              borderColor: isActive ? `${src.color}55` : MC.border,
-              color: isActive ? src.color : MC.muted,
-            }}>
-            {src.name}
-            {count > 0 && <span style={{ fontSize: 10, opacity: 0.7 }}>{count}</span>}
-          </button>
+            active={src.id === null ? (!activeSrc && !showDismissed) : activeSrc === src.id}
+            color={src.color}
+            onClick={() => onSelect(src.id)}>
+            <span>{src.name}</span>
+            {count > 0 && <span>{count}</span>}
+          </Pill>
         );
       })}
-      {/* Dismissed pill */}
-      <button
-        onClick={() => onSelect("__dismissed")}
-        style={{
-          height: 28, padding: "0 12px", borderRadius: 14,
-          flexShrink: 0, cursor: "pointer", whiteSpace: "nowrap",
-          fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: 11,
-          display: "flex", alignItems: "center",
-          border: "1px solid",
-          background: showDismissed ? "rgba(74,82,104,0.15)"  : "transparent",
-          borderColor: showDismissed ? "rgba(74,82,104,0.45)" : MC.border,
-          color: showDismissed ? MC.text : MC.muted,
-        }}>
+      <Pill active={showDismissed} color={MC.text} onClick={() => onSelect("__dismissed")}>
         Dismissed
-      </button>
+      </Pill>
     </div>
   );
 }
@@ -301,8 +306,8 @@ function SwipeableCard({ onDismiss, onSwipeLeft, disabled, children }) {
     <div style={{ position: "relative", overflow: "hidden" }}>
       <div style={{
         position: "absolute", inset: 0, display: "flex", alignItems: "center",
-        padding: "0 18px", background: "rgba(224,82,82,0.14)", color: MC.red,
-        fontSize: 12, fontFamily: "'Noto Sans Nabataean', sans-serif",
+        padding: "0 18px", background: "rgba(240,106,106,0.14)", color: MC.red,
+        fontSize: TYPE.meta, fontFamily: "'Noto Sans Nabataean', sans-serif",
         opacity: dragX > 12 ? Math.min(1, dragX / SWIPE_DISMISS_THRESHOLD) : 0,
       }}>
         ✕ Dismiss
@@ -310,7 +315,7 @@ function SwipeableCard({ onDismiss, onSwipeLeft, disabled, children }) {
       <div style={{
         position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "flex-end",
         padding: "0 18px", background: "rgba(155,109,255,0.14)", color: MC.obsidian,
-        fontSize: 12, fontFamily: "'Noto Sans Nabataean', sans-serif",
+        fontSize: TYPE.meta, fontFamily: "'Noto Sans Nabataean', sans-serif",
         opacity: dragX < -12 ? Math.min(1, -dragX / SWIPE_CLIP_THRESHOLD) : 0,
       }}>
         📤 Clip to Obsidian
@@ -339,12 +344,12 @@ function MobileFeedCard({ article, isDismissed, isExpanded, summary, isSummarizi
   const [summaryOpen, setSummaryOpen] = useState(true);
   return (
     <SwipeableCard onDismiss={onDismiss} onSwipeLeft={onSwipeLeft} disabled={isDismissed}>
-      <div style={{ background: MC.surf, borderBottom: `1px solid ${MC.border}`, opacity: isDismissed ? 0.55 : 1 }}>
+      <div style={{ background: MC.surf, borderBottom: `1px solid ${MC.border}` }}>
         {/* Tap header */}
         <div onClick={onToggle} style={{ padding: "14px 16px 10px", cursor: "pointer", userSelect: "none" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <span style={{
-              fontSize: 9, padding: "2px 7px", borderRadius: 3,
+              fontSize: TYPE.label, padding: "2px 7px", borderRadius: 3,
               letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 500,
               color: article.sourceColor,
               background: `${article.sourceColor}18`,
@@ -353,16 +358,16 @@ function MobileFeedCard({ article, isDismissed, isExpanded, summary, isSummarizi
             }}>
               {article.sourceName}
             </span>
-            <span style={{ fontSize: 11, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+            <span style={{ fontSize: TYPE.meta, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
               {ago(article.pubDate)}
             </span>
-            <span style={{ marginLeft: "auto", fontSize: 11, color: MC.muted }}>
+            <span style={{ marginLeft: "auto", fontSize: TYPE.meta, color: MC.muted }}>
               {isExpanded ? "▲" : "▼"}
             </span>
           </div>
           <div style={{
             fontFamily: "'Bitter', Georgia, serif",
-            fontSize: 16, lineHeight: 1.42, fontWeight: 600,
+            fontSize: TYPE.title, lineHeight: 1.4, fontWeight: 600,
             color: isDismissed ? MC.muted : MC.bright,
             textDecoration: isDismissed ? "line-through" : "none",
             display: "-webkit-box", WebkitLineClamp: isExpanded ? "unset" : 3,
@@ -374,15 +379,17 @@ function MobileFeedCard({ article, isDismissed, isExpanded, summary, isSummarizi
 
         {/* Excerpt (also expands/collapses the card) */}
         {article.excerpt && (
-          <div onClick={onToggle} style={{
-            padding: "0 16px 10px", cursor: "pointer", userSelect: "none",
-            fontSize: 12, color: "#5d6680", lineHeight: 1.75,
-            fontFamily: "'Noto Sans Nabataean', sans-serif",
-            display: isExpanded ? "block" : "-webkit-box",
-            WebkitLineClamp: isExpanded ? "unset" : 2,
-            WebkitBoxOrient: "vertical", overflow: isExpanded ? "visible" : "hidden",
-          }}>
-            {article.excerpt}
+          // Padding sits outside the clamp: inside it, a sliced third line shows through.
+          <div onClick={onToggle} style={{ padding: "0 16px 6px", cursor: "pointer", userSelect: "none" }}>
+            <div style={{
+              fontSize: TYPE.body, color: MC.excerpt, lineHeight: 1.5,
+              fontFamily: "'Noto Sans Nabataean', sans-serif",
+              display: isExpanded ? "block" : "-webkit-box",
+              WebkitLineClamp: isExpanded ? "unset" : 2,
+              WebkitBoxOrient: "vertical", overflow: isExpanded ? "visible" : "hidden",
+            }}>
+              {article.excerpt}
+            </div>
           </div>
         )}
 
@@ -392,11 +399,11 @@ function MobileFeedCard({ article, isDismissed, isExpanded, summary, isSummarizi
             <div
               onClick={() => setSummaryOpen(o => !o)}
               style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", userSelect: "none", marginBottom: summaryOpen ? 4 : 0 }}>
-              <span style={{ fontSize: 9, color: MC.accent, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: "'Noto Sans Nabataean', sans-serif" }}>▸ AI Summary</span>
-              <span style={{ fontSize: 10, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summaryOpen ? "Hide ▲" : "Show ▼"}</span>
+              <span style={{ fontSize: TYPE.label, color: MC.accent, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: "'Noto Sans Nabataean', sans-serif" }}>▸ AI Summary</span>
+              <span style={{ fontSize: TYPE.label, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summaryOpen ? "Hide ▲" : "Show ▼"}</span>
             </div>
             {summaryOpen && (
-              <div style={{ fontSize: 12, color: MC.text, lineHeight: 1.7, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summary}</div>
+              <div style={{ fontSize: TYPE.body, color: MC.text, lineHeight: 1.5, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summary}</div>
             )}
           </div>
         )}
@@ -426,7 +433,7 @@ function MobileDigestCard({ rank, pick, isExpanded, summary, isSummarizing, summ
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <span style={{ fontSize: 14, fontWeight: 700, color: MC.purple, minWidth: 24, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>#{rank}</span>
             <span style={{
-              fontSize: 9, padding: "2px 7px", borderRadius: 3, letterSpacing: "0.08em",
+              fontSize: TYPE.label, padding: "2px 7px", borderRadius: 3, letterSpacing: "0.08em",
               textTransform: "uppercase", fontWeight: 500,
               color: article.sourceColor, background: `${article.sourceColor}18`,
               border: `1px solid ${article.sourceColor}30`,
@@ -434,18 +441,18 @@ function MobileDigestCard({ rank, pick, isExpanded, summary, isSummarizing, summ
             }}>
               {article.sourceName}
             </span>
-            <span style={{ fontSize: 11, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{ago(article.pubDate)}</span>
-            <span style={{ marginLeft: "auto", fontSize: 11, color: MC.muted }}>{isExpanded ? "▲" : "▼"}</span>
+            <span style={{ fontSize: TYPE.meta, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{ago(article.pubDate)}</span>
+            <span style={{ marginLeft: "auto", fontSize: TYPE.meta, color: MC.muted }}>{isExpanded ? "▲" : "▼"}</span>
           </div>
-          <div style={{ fontFamily: "'Bitter', Georgia, serif", fontSize: 16, lineHeight: 1.42, fontWeight: 600, color: MC.bright, marginBottom: 6 }}>
+          <div style={{ fontFamily: "'Bitter', Georgia, serif", fontSize: TYPE.title, lineHeight: 1.4, fontWeight: 600, color: MC.bright, marginBottom: 6 }}>
             {article.title}
           </div>
-          <div style={{ fontSize: 12, color: MC.purple, lineHeight: 1.55, fontStyle: "italic", fontFamily: "'Bitter', Georgia, serif" }}>
+          <div style={{ fontSize: TYPE.body, color: MC.purple, lineHeight: 1.5, fontStyle: "italic", fontFamily: "'Bitter', Georgia, serif" }}>
             {reason}
           </div>
         </div>
         {isExpanded && article.excerpt && (
-          <div onClick={onToggle} style={{ padding: "0 16px 10px", cursor: "pointer", userSelect: "none", fontSize: 12, color: "#5d6680", lineHeight: 1.75, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+          <div onClick={onToggle} style={{ padding: "0 16px 10px", cursor: "pointer", userSelect: "none", fontSize: TYPE.body, color: MC.excerpt, lineHeight: 1.5, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
             {article.excerpt}
           </div>
         )}
@@ -454,11 +461,11 @@ function MobileDigestCard({ rank, pick, isExpanded, summary, isSummarizing, summ
             <div
               onClick={() => setSummaryOpen(o => !o)}
               style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", userSelect: "none", marginBottom: summaryOpen ? 4 : 0 }}>
-              <span style={{ fontSize: 9, color: MC.accent, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: "'Noto Sans Nabataean', sans-serif" }}>▸ AI Summary</span>
-              <span style={{ fontSize: 10, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summaryOpen ? "Hide ▲" : "Show ▼"}</span>
+              <span style={{ fontSize: TYPE.label, color: MC.accent, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: "'Noto Sans Nabataean', sans-serif" }}>▸ AI Summary</span>
+              <span style={{ fontSize: TYPE.label, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summaryOpen ? "Hide ▲" : "Show ▼"}</span>
             </div>
             {summaryOpen && (
-              <div style={{ fontSize: 12, color: MC.text, lineHeight: 1.7, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summary}</div>
+              <div style={{ fontSize: TYPE.body, color: MC.text, lineHeight: 1.5, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{summary}</div>
             )}
           </div>
         )}
@@ -482,21 +489,21 @@ function MobileDigestView({ digest, loading, dismissed, summaries, summarizing, 
     return (
       <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12 }}>
         <span style={{ width: 18, height: 18, borderRadius: "50%", border: "2px solid #1e2230", borderTopColor: MC.purple, display: "inline-block", animation: "spin 0.7s linear infinite" }} />
-        <span style={{ fontSize: 12, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>asking Claude to pick the best stories…</span>
+        <span style={{ fontSize: TYPE.meta, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>asking Claude to pick the best stories…</span>
       </div>
     );
   }
   if (!digest) {
     return (
       <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <span style={{ fontSize: 12, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>No digest yet.</span>
+        <span style={{ fontSize: TYPE.meta, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>No digest yet.</span>
       </div>
     );
   }
   if (digest.length === 0) {
     return (
       <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 32px", textAlign: "center" }}>
-        <span style={{ fontSize: 12, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>Could not generate digest. Refresh feeds first.</span>
+        <span style={{ fontSize: TYPE.meta, color: MC.muted, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>Could not generate digest. Refresh feeds first.</span>
       </div>
     );
   }
@@ -505,14 +512,14 @@ function MobileDigestView({ digest, loading, dismissed, summaries, summarizing, 
     <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
       {/* Header banner */}
       <div style={{ margin: "12px 14px 4px", padding: "12px 14px", background: "rgba(167,139,250,0.06)", border: "1px solid rgba(167,139,250,0.2)", borderRadius: 10 }}>
-        <div style={{ fontSize: 9, color: MC.purple, letterSpacing: "0.18em", textTransform: "uppercase", marginBottom: 4, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+        <div style={{ fontSize: TYPE.label, color: MC.purple, letterSpacing: "0.18em", textTransform: "uppercase", marginBottom: 4, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
           ▸ AI-curated · {new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}
         </div>
-        <div style={{ fontSize: 11, color: MC.muted, lineHeight: 1.6, marginBottom: 10, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+        <div style={{ fontSize: TYPE.meta, color: MC.muted, lineHeight: 1.6, marginBottom: 10, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
           Claude ranked these as the stories most likely to catch your attention.
         </div>
         <button onClick={onRegenerate}
-          style={{ ...mBtn, width: "auto", padding: "8px 14px", color: MC.purple, borderColor: "rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.07)", fontSize: 11 }}>
+          style={{ ...mBtn, width: "auto", padding: "8px 14px", color: MC.purple, borderColor: "rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.07)", fontSize: TYPE.meta }}>
           ↻ Regenerate
         </button>
       </div>
@@ -552,22 +559,22 @@ function MobileSourcesView({ sources, srcStatus, onRemove, onReorder, blocked, o
       {sources.map((src, idx) => (
         <div key={src.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "15px 16px", borderBottom: `1px solid ${MC.border}`, background: MC.surf }}>
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: src.color, flexShrink: 0 }} />
-          <span style={{ fontSize: 13, color: MC.text, flex: 1, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{src.name}</span>
+          <span style={{ fontSize: TYPE.body, color: MC.text, flex: 1, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{src.name}</span>
           {srcStatus[src.id] === "error" && (
-            <span style={{ fontSize: 10, color: MC.red, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>err</span>
+            <span style={{ fontSize: TYPE.label, color: MC.red, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>err</span>
           )}
           <div style={{ display: "flex", gap: 2 }}>
             <button
               onClick={() => idx > 0 && onReorder(src.id, sources[idx - 1].id)}
               disabled={idx === 0}
               aria-label="Move source up"
-              style={{ ...iconBtn, width: 40, height: 40, fontSize: 14, color: idx === 0 ? MC.border : MC.muted, opacity: idx === 0 ? 0.3 : 1 }}
+              style={{ ...iconBtn, width: 44, height: 44, fontSize: 16, color: idx === 0 ? MC.border : MC.muted, opacity: idx === 0 ? 0.3 : 1 }}
             >↑</button>
             <button
               onClick={() => idx < sources.length - 1 && onReorder(src.id, sources[idx + 1].id)}
               disabled={idx === sources.length - 1}
               aria-label="Move source down"
-              style={{ ...iconBtn, width: 40, height: 40, fontSize: 14, color: idx === sources.length - 1 ? MC.border : MC.muted, opacity: idx === sources.length - 1 ? 0.3 : 1 }}
+              style={{ ...iconBtn, width: 44, height: 44, fontSize: 16, color: idx === sources.length - 1 ? MC.border : MC.muted, opacity: idx === sources.length - 1 ? 0.3 : 1 }}
             >↓</button>
             <button onClick={() => onRemove(src.id)} aria-label={`Remove ${src.name}`}
               style={{ ...iconBtn, width: 44, height: 44, color: MC.muted, fontSize: 18, fontFamily: "inherit" }}>
@@ -608,14 +615,14 @@ function MobileSourcesView({ sources, srcStatus, onRemove, onReorder, blocked, o
       {/* Blocked domains */}
       {blockedList.length > 0 && (
         <div style={{ padding: "0 16px 16px" }}>
-          <div style={{ fontSize: 9, color: MC.red, letterSpacing: "0.14em", textTransform: "uppercase", marginBottom: 8, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+          <div style={{ fontSize: TYPE.label, color: MC.red, letterSpacing: "0.14em", textTransform: "uppercase", marginBottom: 8, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
             ⊘ Blocked domains
           </div>
           {blockedList.map(domain => (
             <div key={domain} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 13px", background: MC.surf, borderRadius: 8, marginBottom: 6, border: `1px solid ${MC.border}` }}>
-              <span style={{ flex: 1, fontSize: 13, color: MC.text, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{domain}</span>
+              <span style={{ flex: 1, fontSize: TYPE.body, color: MC.text, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>{domain}</span>
               <button onClick={() => onUnblock(domain)}
-                style={{ background: "none", border: "1px solid rgba(224,82,82,0.35)", color: MC.red, fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: 12, padding: "5px 12px", borderRadius: 6, cursor: "pointer" }}>
+                style={{ background: "none", border: "1px solid rgba(240,106,106,0.35)", color: MC.red, fontFamily: "'Noto Sans Nabataean', sans-serif", fontSize: TYPE.meta, minHeight: 44, padding: "5px 12px", borderRadius: 6, cursor: "pointer" }}>
                 Unblock
               </button>
             </div>
@@ -694,7 +701,7 @@ function MobileBottomNav({ tab, onTab }) {
             color: tab === id ? MC.accent : MC.muted, transition: "color 0.15s",
           }}>
           <Icon active={tab === id} />
-          <span style={{ fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+          <span style={{ fontSize: TYPE.label, letterSpacing: "0.08em", textTransform: "uppercase", fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
             {label}
           </span>
         </button>
@@ -781,18 +788,18 @@ export default function MobileApp({
             {showDismissed && dismissed.size > 0 && (
               <div style={{ display: "flex", justifyContent: "flex-end", padding: "8px 14px 2px" }}>
                 <button onClick={onClearDismissed}
-                  style={{ ...mBtn, width: "auto", padding: "7px 14px", fontSize: 12, color: MC.red, borderColor: "rgba(224,82,82,0.3)" }}>
+                  style={{ ...mBtn, width: "auto", padding: "7px 14px", fontSize: TYPE.meta, color: MC.red, borderColor: "rgba(240,106,106,0.3)" }}>
                   Clear all
                 </button>
               </div>
             )}
             {fetching && articles.length === 0 ? (
-              <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: 160, gap: 8, color: MC.muted, fontSize: 12, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+              <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: 160, gap: 8, color: MC.muted, fontSize: TYPE.meta, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
                 <span style={{ width: 14, height: 14, borderRadius: "50%", border: "2px solid #1e2230", borderTopColor: MC.accent, display: "inline-block", animation: "spin 0.7s linear infinite" }} />
                 fetching feeds…
               </div>
             ) : visible.length === 0 ? (
-              <div style={{ textAlign: "center", padding: "60px 32px", color: MC.muted, fontSize: 12, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
+              <div style={{ textAlign: "center", padding: "60px 32px", color: MC.muted, fontSize: TYPE.meta, fontFamily: "'Noto Sans Nabataean', sans-serif" }}>
                 {showDismissed ? "Nothing dismissed yet." : "All caught up ✓"}
               </div>
             ) : (

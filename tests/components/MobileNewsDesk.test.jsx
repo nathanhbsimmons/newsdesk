@@ -857,3 +857,42 @@ describe("MobileApp — feed scroll position", () => {
     expect(feed().scrollTop).toBe(0);
   });
 });
+
+// ── Readability and tap targets ───────────────────────────────────────────────
+
+describe("MobileApp — readability and tap targets", () => {
+  const heightOf = (el) => parseInt(el.style.height, 10);
+
+  it("uses 16px inputs in the add-source form", () => {
+    render(<MobileApp {...makeProps({ showAdd: true })} />);
+    fireEvent.click(screen.getByText("Sources"));
+    expect(screen.getByPlaceholderText("Source name").style.fontSize).toBe("16px");
+    expect(screen.getByPlaceholderText("RSS feed URL").style.fontSize).toBe("16px");
+  });
+
+  it("does not pad the clamped excerpt, which would reveal a sliced third line", () => {
+    render(<MobileApp {...makeProps()} />);
+    const excerpt = screen.getByText("Excerpt one");
+    expect(excerpt.style.overflow).toBe("hidden");
+    expect(excerpt.style.padding).toBe("");
+    expect(excerpt.style.paddingBottom).toBe("");
+  });
+
+  it("gives pills and card actions 44px targets", () => {
+    render(<MobileApp {...makeProps()} />);
+    const pill = screen.getByText("All").closest("button");
+    const ai = screen.getAllByText("✦ AI")[0].closest("button");
+    for (const el of [pill, screen.getByText("Dismissed").closest("button"), ai]) {
+      expect(heightOf(el)).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  it("gives the reorder arrows 44px targets", () => {
+    render(<MobileApp {...makeProps()} />);
+    fireEvent.click(screen.getByText("Sources"));
+    for (const el of [...screen.getAllByLabelText("Move source up"), ...screen.getAllByLabelText("Move source down")]) {
+      expect(heightOf(el)).toBeGreaterThanOrEqual(44);
+      expect(parseInt(el.style.width, 10)).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
