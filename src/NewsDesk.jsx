@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { strip, ago, getDomain, isArticleVisible, shuffleArray, declusterBySource, orderArticles, hslToHex } from "./utils.js";
 import MobileApp from "./MobileNewsDesk.jsx";
 
@@ -77,6 +77,10 @@ export default function NewsDesk() {
   const [prefs, setPrefs]             = useState({ liked: [], disliked: [] });
   const [dragSrcId, setDragSrcId]     = useState(null);
   const [dragOverId, setDragOverId]   = useState(null);
+  const [notice, setNotice]           = useState(null);
+  const noticeId = useRef(0);
+
+  const showNotice = (message, onUndo) => setNotice({ id: ++noticeId.current, message, onUndo });
 
   useEffect(() => {
     const link = document.createElement("link");
@@ -230,16 +234,19 @@ export default function NewsDesk() {
     return () => { alive = false; };
   }, [sources, tick, storageOk]);
 
-  const dismiss = (id) => {
-    const next = new Set([...dismissed, id]);
-    setDismissed(next);
+  // Functional updates, so an Undo never writes back a stale snapshot.
+  const updateDismissed = (change) => setDismissed(prev => {
+    const next = new Set(prev);
+    change(next);
     try { localStorage.setItem(K_DIS, JSON.stringify([...next])); } catch {}
-  };
+    return next;
+  });
 
-  const undismiss = (id) => {
-    const next = new Set([...dismissed]); next.delete(id);
-    setDismissed(next);
-    try { localStorage.setItem(K_DIS, JSON.stringify([...next])); } catch {}
+  const undismiss = (id) => updateDismissed(next => next.delete(id));
+
+  const dismiss = (id) => {
+    updateDismissed(next => next.add(id));
+    showNotice("Dismissed", () => undismiss(id));
   };
 
   const blockDomain = (link) => {
@@ -258,8 +265,9 @@ export default function NewsDesk() {
   };
 
   const clearAllDismissed = () => {
-    setDismissed(new Set());
-    try { localStorage.setItem(K_DIS, JSON.stringify([])); } catch {}
+    const cleared = [...dismissed];
+    updateDismissed(next => next.clear());
+    showNotice("Restored all dismissed", () => updateDismissed(next => cleared.forEach(id => next.add(id))));
   };
 
   const likeArticle = (article) => {
@@ -366,13 +374,25 @@ export default function NewsDesk() {
     setSourcesVersion(v => v + 1);
   };
 
-  const removeSource = (id) => {
-    const next = sources.filter(s => s.id !== id);
-    setSources(next);
-    try { localStorage.setItem(K_SRC, JSON.stringify(next)); } catch {}
-    syncSourcesRemote(next);
-    if (activeSrc === id) setActiveSrc(null);
+  const updateSources = (change) => {
+    setSources(prev => {
+      const next = change(prev);
+      try { localStorage.setItem(K_SRC, JSON.stringify(next)); } catch {}
+      syncSourcesRemote(next);
+      return next;
+    });
     setSourcesVersion(v => v + 1);
+  };
+
+  const removeSource = (id) => {
+    const index = sources.findIndex(s => s.id === id);
+    if (index < 0) return;
+    const removed = sources[index];
+    updateSources(prev => prev.filter(s => s.id !== id));
+    if (activeSrc === id) setActiveSrc(null);
+    showNotice(`Removed ${removed.name}`, () => updateSources(prev =>
+      prev.some(s => s.id === id) ? prev : [...prev.slice(0, index), removed, ...prev.slice(index)]
+    ));
   };
 
   const reorderSources = (fromId, toId) => {
@@ -445,6 +465,8 @@ export default function NewsDesk() {
         onSummarize={summarize}
         onRunDigest={runDigest}
         countFor={countFor}
+        notice={notice}
+        onCloseNotice={() => setNotice(null)}
       />
     );
   }

@@ -68,3 +68,58 @@ describe("Mobile filtering", () => {
     expect(sent).toEqual(["Alpha Story", "Beta Story"]);
   });
 });
+
+const swipe = (title, dx) => {
+  const card = screen.getByText(title).closest("[style*='position: relative']");
+  fireEvent.touchStart(card, { touches: [{ clientX: 100, clientY: 0 }] });
+  fireEvent.touchMove(card, { touches: [{ clientX: 100 + dx, clientY: 0 }] });
+  fireEvent.touchEnd(card);
+};
+const removeLabels = () => screen.getAllByLabelText(/^Remove Source/).map(b => b.getAttribute("aria-label"));
+
+describe("Undo", () => {
+  it("brings back a dismissed article", async () => {
+    render(<NewsDesk />);
+    await screen.findByText("Alpha Story");
+    swipe("Alpha Story", 120);
+    expect(screen.queryByText("Alpha Story")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Undo"));
+    expect(screen.getByText("Alpha Story")).toBeInTheDocument();
+    expect(stored("nd-dismissed")).toEqual([]);
+  });
+
+  it("restores only the latest of several quick dismissals", async () => {
+    render(<NewsDesk />);
+    await screen.findByText("Alpha Story");
+    swipe("Alpha Story", 120);
+    swipe("Beta Story", 120);
+    fireEvent.click(screen.getByText("Undo"));
+    expect(screen.getByText("Beta Story")).toBeInTheDocument();
+    expect(screen.queryByText("Alpha Story")).not.toBeInTheDocument();
+    expect(stored("nd-dismissed")).toEqual(["one::https://alpha.test/1"]);
+  });
+
+  it("puts a removed source back in its old position and syncs it", async () => {
+    render(<NewsDesk />);
+    await screen.findByText("Alpha Story");
+    fireEvent.click(screen.getByText("Sources"));
+    fireEvent.click(screen.getByLabelText("Remove Source Two"));
+    expect(screen.getByRole("status")).toHaveTextContent("Removed Source Two");
+    expect(removeLabels()).toEqual(["Remove Source One", "Remove Source Three"]);
+    fireEvent.click(screen.getByText("Undo"));
+    expect(removeLabels()).toEqual(["Remove Source One", "Remove Source Two", "Remove Source Three"]);
+    const posts = callsTo("/api/prefs").filter(([, o]) => o?.method === "POST");
+    expect(JSON.parse(posts.at(-1)[1].body).sources.map(s => s.id)).toEqual(["one", "two", "three"]);
+  });
+
+  it("restores the dismissed list after Clear all", async () => {
+    localStorage.setItem("nd-dismissed", JSON.stringify(["one::https://alpha.test/1"]));
+    render(<NewsDesk />);
+    await screen.findByText("Beta Story");
+    fireEvent.click(screen.getByText("Dismissed"));
+    fireEvent.click(screen.getByText("Clear all"));
+    expect(stored("nd-dismissed")).toEqual([]);
+    fireEvent.click(screen.getByText("Undo"));
+    expect(stored("nd-dismissed")).toEqual(["one::https://alpha.test/1"]);
+  });
+});
