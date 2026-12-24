@@ -1520,3 +1520,43 @@ describe("Article filter branch coverage", () => {
     expect(nav).toBeInTheDocument();
   });
 });
+
+// ── One filter everywhere ─────────────────────────────────────────────────────
+
+describe("Hidden articles stay hidden everywhere", () => {
+  const desktopWidth = window.innerWidth;
+  afterEach(() => { window.innerWidth = desktopWidth; });
+
+  const MIXED = [
+    ITEMS[0],
+    { ...ITEMS[1], title: "Paywalled Item", link: "https://www.bloomberg.com/1", guid: "paywalled" },
+    { ...ITEMS[1], title: "Привет мир", link: "https://example.com/ru", guid: "foreign" },
+    { ...ITEMS[1], title: "Blocked Item", link: "https://spam.example/1", guid: "blocked" },
+  ];
+  const hidden = ["Paywalled Item", "Привет мир", "Blocked Item"];
+
+  beforeEach(() => {
+    localStorage.setItem("nd-blocked", JSON.stringify(["spam.example"]));
+    vi.stubGlobal("fetch", setupFetch({ feedResponse: feedOk(MIXED), digestPicks: [{ index: 1, reason: "Great pick" }] }));
+  });
+
+  it("on mobile, where the unread badge matches the list", async () => {
+    window.innerWidth = 375;
+    render(<NewsDesk />);
+    await waitForArticles();
+    hidden.forEach(title => expect(screen.queryByText(title)).not.toBeInTheDocument());
+    const shown = screen.getAllByText("Test Article Alpha").length;
+    await screen.findByText(`${shown} unread`);
+  });
+
+  it("in the articles sent to the digest, whose picks still map to the right article", async () => {
+    render(<NewsDesk />);
+    await waitForArticles();
+    fireEvent.click(within(sidebarNav()).getByText("✦ Top 5 Digest"));
+    await screen.findByText("Great pick");
+    const [, opts] = fetch.mock.calls.find(([u]) => u === "/api/digest");
+    const sent = JSON.parse(opts.body).articles.map(a => a.title);
+    expect(new Set(sent)).toEqual(new Set(["Test Article Alpha"]));
+    expect(screen.getByText("Test Article Alpha")).toBeInTheDocument();
+  });
+});

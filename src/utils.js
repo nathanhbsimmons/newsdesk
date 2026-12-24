@@ -53,6 +53,10 @@ export const ago = (d) => {
   return `${Math.floor(s / 86400)}d ago`;
 };
 
+export const getDomain = (url) => {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return null; }
+};
+
 export const DAY_MS = 86_400_000;
 export const ALL_SOURCES_WINDOW_DAYS = 14;
 export const SINGLE_SOURCE_WINDOW_DAYS = 30;

@@ -92,6 +92,7 @@ newsdesk/
 ├── src/
 │   ├── main.jsx       # React entry point
 │   ├── NewsDesk.jsx   # Single-file app component
+│   ├── useVisibleArticles.js  # Which articles are shown, counted and sent to the digest
 │   └── utils.js       # strip() and ago() helpers
 ├── public/
 │   └── favicon.svg
